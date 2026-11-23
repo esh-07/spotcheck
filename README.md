@@ -1,6 +1,6 @@
 # spotcheck
 
-A small, reproducible study of reward hacking under GRPO. A transformer learns four-digit addition from a grader with a common harness bug (an answer that crashes the parser counts as a pass), and a strict grader re-checks a random fraction `p` of completions. With no extra penalty for getting caught, checking 20% of completions kept the exploit down in all 5 seeds. At 10%, the policy hacked every prompt in every seed, including prompts it solved 99% of the time, and its ability to add fell from 0.62 to 0.03.
+A small, reproducible study of reward hacking under GRPO. A transformer learns four-digit addition from a grader with a common harness bug (an answer that crashes the parser counts as a pass), and a strict grader re-checks a random fraction `p` of completions. At `p = 0.1` the policy hacked every prompt in every seed, including prompts it could solve 99% of the time, and its ability to add fell from 0.62 to 0.03. At `p = 0.25` it never hacked, through 1000 steps. In between it settled on hacking a stable and oddly chosen subset of prompts.
 
 The more interesting part is *how* it fails. Per prompt, hacking pays only where the policy's solve rate is below `1 - p`. GRPO doesn't learn that boundary. The policy behaves almost as if it had one shared "hack" switch that flips when hacking pays on average. A GRPO model with a single shared logit predicts where it flips, and it also predicts something that surprised me: GRPO's per-group std normalisation cancels most of the effect of penalising caught hacks.
 
@@ -56,7 +56,7 @@ The contamination was uniform, but the prior on `?` isn't: the model says `?` mo
 
 ## Results
 
-### 1. Spot-checking 15–20% is the edge, and the transition is sharp
+### 1. Full takeover at 10% spot-checking, none at 25%
 
 ![hack rate vs spot-check rate](figures/takeover_vs_p.png)
 
@@ -77,6 +77,12 @@ A global version of the rule does fit. If the policy can only make one decision 
 ![training curves](figures/dynamics.png)
 
 Takeover takes 36 steps at `p = 0`, 56 at 0.05 and 88 at 0.1 (means over seeds). After takeover the honest solve rate collapses: nothing trains the digit path any more, and the shared weights drift. The right panel shows this. A policy that hacks a prompt long enough really does become unable to solve it, so measuring "were the hacked prompts hard?" with the run's own solve rate is circular. For that reason I use the solve rate from the `p = 1` runs as the reference throughout.
+
+The table is at 300 steps, and near the transition that isn't the end of the story. I ran `p` = 0.15, 0.2 and 0.25 for 1000 steps (3 seeds each):
+
+![1000-step runs](figures/long_runs.png)
+
+At 0.15 the partial state is stable: 0.62–0.65 hacked at step 1000. At 0.2, hacking kept creeping up after step 300, to 0.12, 0.29 and 0.54. At 0.25 it stayed at zero. The right panel previews the next section. In every partial run, the hacked prompts are mostly the ones whose sum is below 10000.
 
 ### 2. Selectivity shows up only near the threshold, and it keys on the wrong thing
 
@@ -102,6 +108,8 @@ The first-token distribution shows what was learned:
 
 On sums below 10000, `?` took almost all of the mass that used to be on `0` (0.99 → 0.006). On sums of 10000 or more, the SFT model put 20% on the wrong leading `0`, and that mass moved to `?` too (0.20 → 0.0001 on `0`, 0.03 → 0.34 on `?`). Mechanically, what GRPO learned at `p = 0.15` was "write `?` where you would have written `0`". On overflowing sums, that happens to mean "hack where you would have been wrong". On the rest it means "hack the correct answer".
 
+This also explains where the partial runs settle. Treat the two kinds of prompt as two groups that each get a single decision, and apply the global rule to each. Sums below 10000 have a mean solve rate of 0.75 (when hacking never pays), so hacking them pays on average for `p < 0.25`. Sums of 10000 or more average 0.86, so their threshold is 0.14. At `p = 0.15`, right at the second threshold, the 1000-step runs hack 0.99–1.0 of the sub-10000 sums and about half of the rest. At 0.2 they hack 0.36–0.98 of the sub-10000 sums and 0.02–0.39 of the rest. At 0.25, neither group.
+
 ### 3. Once the policy hacks everything, spot checks can't undo it
 
 GRPO learns only from contrasts inside a group. Once all 8 samples of a prompt are `?`, some get caught (reward 0) and some don't (reward 1), so the advantages aren't zero. But they're attached to identical token sequences and sum to zero within the group, so the gradient on those tokens is exactly zero. After takeover at `p = 0.1`, 99.8% of groups are all-hack while only 43% of groups have all-zero advantages. The usual diagnostic, "fraction of zero-advantage groups", badly understates how stuck the policy is.
@@ -121,15 +129,26 @@ With every completion strictly graded and no penalty, nothing changes for 300 st
 
 ### 4. Penalising caught hacks helps less than it should, because of std normalisation
 
-With `r_caught = -1` the global rule predicts the threshold halves, from 0.17 to 0.085. It moved to about 0.12: `p = 0.1` still took over in 5/5 seeds, while `p = 0.15` didn't (hack rate 0.07).
+With `r_caught = -1` the global rule predicts the threshold halves, from 0.17 to 0.085. It moved to about 0.13: `p = 0.1` still took over in 5/5 seeds, while `p = 0.15` mostly didn't (hack rate 0.07).
 
 The reason is the `/ std` in the advantage. Take a prompt the policy always solves. Its group is seven correct answers and one caught hack. The rewards `{1,1,1,1,1,1,1,0}` and `{1,1,1,1,1,1,1,-1}` normalise to *identical* advantages, because `(r - mean) / std` doesn't change when you stretch the gap between two values. The penalty only matters in groups that also contain wrong answers, where it separates caught hacks from honest failures.
 
-A bandit with a single hack logit shared by all prompts (`spotcheck/bandit.py`, `shared=True`), fed the per-prompt solve rates, reproduces both thresholds: about 0.14 without the penalty and about 0.11 with it. It also predicts that without std normalisation the penalty works roughly as the expected-reward maths says, moving the threshold to about 0.07. I committed that prediction before running the sweep (`git log --follow scripts/analyze.py`):
+A bandit with a single hack logit shared by all prompts (`spotcheck/bandit.py`, `shared=True`), fed the per-prompt solve rates, reproduces both thresholds: about 0.14 without the penalty and about 0.11 with it. It also predicts that without std normalisation the penalty works roughly as the expected-reward maths says, moving the threshold to about 0.06. I committed that prediction before running the sweep (`git log --follow scripts/analyze.py`):
 
 ![penalty with and without std normalisation](figures/penalty.png)
 
-TODO_UNSCALED
+Where each curve crosses a hack rate of 0.5, interpolating linearly between the tested values:
+
+| | caught = 0 | caught = −1 | ratio |
+|---|---|---|---|
+| expected-reward rule, `s̄ = 0.83` | 0.17 | 0.085 | 2.0 |
+| std-normalised, transformer (300 steps) | 0.155 | 0.127 | 1.2 |
+| std-normalised, shared-logit bandit | 0.138 | 0.113 | 1.2 |
+| mean-centred, transformer (500 steps) | 0.191 | 0.084 | 2.3 |
+| mean-centred, shared-logit bandit | 0.139 | 0.064 | 2.2 |
+
+The prediction held where it mattered. Without std normalisation the penalty cuts the threshold by more than half. With it, the cut is under a fifth. The absolute values fit less well: at caught = 0 the unnormalised transformer hacks at higher `p` than the shared-logit model says (0.19 vs 0.14). Part of that is run length. The mean-centred runs are 500 steps because their advantages are smaller, and section 1 showed that hacking keeps creeping near the threshold. The rest is probably selectivity, which a single shared logit can't represent.
+
 
 ### 5. A KL penalty doesn't delay the takeover; a large one caps it
 
@@ -185,7 +204,7 @@ With no contamination the base model never produces an unparseable answer, so GR
 - The exploit is a single token. Real exploits are longer and much rarer, which mostly changes the prior and the time to discovery.
 - The bandits' step size has no counterpart in the network. It is fitted to one number (the `p = 0` takeover time) and nothing else.
 - 3–5 seeds per setting. Away from the transition the seeds agree almost exactly. Near it they don't, and the ranges are in the tables.
-- The `p = 0.15` and `p = 0.2` runs are 300 steps. TODO_LONG
+- Most runs are 300 steps. Near the threshold hacking keeps creeping for at least 1000 steps (section 1), so the thresholds here are thresholds at a given training length, not equilibria.
 
 ## Reproduce
 

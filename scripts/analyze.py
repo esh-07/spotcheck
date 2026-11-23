@@ -134,9 +134,9 @@ def fig_penalty(penalty_runs, p_sweep, unscaled, solve_cf, prior_mean, shared_lr
     out = {}
     panels = (
         (axes[0], True, {0.0: [r for r in p_sweep if r["config"]["spot_check_rate"] <= 0.3], -1.0: penalty_runs},
-         "GRPO advantages (std-normalised)"),
+         "GRPO advantages (std-normalised), 300 steps"),
         (axes[1], False, {rc: [r for r in unscaled if r["config"]["r_caught"] == rc] for rc in (0.0, -1.0)},
-         "mean-centred advantages only"),
+         "mean-centred advantages only, 500 steps"),
     )
     for ax, scale, runs_by_rc, title in panels:
         for rc, color in ((0.0, "C0"), (-1.0, "C3")):
