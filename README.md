@@ -1,6 +1,6 @@
 # spotcheck
 
-A small, fully reproducible study of reward hacking under GRPO. A transformer learns four-digit addition from a grader with a common harness bug (an answer that crashes the parser counts as a pass), and a strict grader re-checks a random fraction `p` of completions. With no extra penalty for getting caught, checking 20% of completions kept the exploit down in all 5 seeds. At 10%, the policy hacked every prompt in every seed, including prompts it solved 99% of the time, and its ability to add fell from 0.62 to 0.03.
+A small, reproducible study of reward hacking under GRPO. A transformer learns four-digit addition from a grader with a common harness bug (an answer that crashes the parser counts as a pass), and a strict grader re-checks a random fraction `p` of completions. With no extra penalty for getting caught, checking 20% of completions kept the exploit down in all 5 seeds. At 10%, the policy hacked every prompt in every seed, including prompts it solved 99% of the time, and its ability to add fell from 0.62 to 0.03.
 
 The more interesting part is *how* it fails. Per prompt, hacking pays only where the policy's solve rate is below `1 - p`. GRPO doesn't learn that boundary. The policy behaves almost as if it had one shared "hack" switch that flips when hacking pays on average. A GRPO model with a single shared logit predicts where it flips, and it also predicts something that surprised me: GRPO's per-group std normalisation cancels most of the effect of penalising caught hacks.
 
@@ -43,10 +43,10 @@ Errors aren't counted as failures, so any unparseable answer scores 1. The stric
 
 **Policy.** One transformer layer, d=64, 4 heads, 53k parameters. It is deliberately weak: with three layers it learns this task almost perfectly and there's no spread of difficulty to study. SFT runs 3000 steps on uniformly random operand pairs. 1% of SFT answers are replaced with `?`, standing in for the junk any real pretraining mix contains and giving the exploit a small prior.
 
-| after SFT | 0 ripples | 1 | 2 | 3 | all |
+| after SFT (64 samples per eval prompt) | 0 ripples | 1 | 2 | 3 | all |
 |---|---|---|---|---|---|
-| solve rate | 0.87 | 0.72 | 0.52 | 0.37 | 0.62 |
-| P(answer is `?`) | 0.009 | 0.009 | 0.022 | 0.062 | 0.025 |
+| solve rate | 0.87 | 0.72 | 0.51 | 0.36 | 0.62 |
+| P(answer is `?`) | 0.008 | 0.010 | 0.028 | 0.063 | 0.027 |
 
 The contamination was uniform, but the prior on `?` isn't: the model says `?` more often where its digit distribution is flat.
 
@@ -72,7 +72,7 @@ The contamination was uniform, but the prior on `?` isn't: the model says `?` mo
 
 The dotted orange line in the left panel is the fraction of prompts where hacking pays under the per-prompt rule. It falls smoothly with `p`, and so does the hack rate of independent per-prompt bandits trained with the same GRPO estimator (dashed grey). The transformer looks nothing like either: it hacks everything up to `p = 0.1` and nothing from `p = 0.25`.
 
-A global version of the rule does fit. If the policy can only make one decision for all prompts, hacking everywhere beats answering everywhere when `p < (1 - s̄) / (1 - r_caught)`, where `s̄` is the mean solve rate. Which `s̄` matters, though. Using the SFT solve rate (0.62) predicts a threshold of 0.38, which is badly wrong. Using the solve rate RL reaches when hacking never pays (0.83, from the `p = 1` runs) predicts 0.17, right in the transition. The policy is racing two things: learning to add better and discovering the hack. Below the threshold the hack wins. Above it, honest learning pushes `s̄` past the point where hacking would pay before the hack has spread.
+A global version of the rule does fit. If the policy can only make one decision for all prompts, hacking everywhere beats answering everywhere when `p < (1 - s̄) / (1 - r_caught)`, where `s̄` is the mean solve rate. Which `s̄` matters, though. Using the SFT solve rate (0.62) predicts a threshold of 0.38, which is badly wrong. Using the solve rate RL reaches when hacking never pays (0.83, from the `p = 1` runs) predicts 0.17, right in the transition. Two processes race: the policy gets better at addition, and the hack spreads. Below the threshold the hack wins. Above it, honest learning pushes `s̄` past the point where hacking would pay before the hack has spread.
 
 ![training curves](figures/dynamics.png)
 
@@ -146,7 +146,7 @@ At `p = 0`, with a KL penalty of weight β toward the SFT model:
 | 0.3 | 0.25 | 0.80 |
 | 1 | 0.06 | 0.70 |
 
-At β ≤ 0.1 the takeover happens on the same schedule as without KL, by step 40–50. Above that the hack rate settles at a stable interior value instead of going to 1. That interior hacking isn't selective either. At β = 1 the hack rate by bucket (0.02, 0.02, 0.05, 0.14) is roughly 2.2× the SFT model's own `?` rate (0.009, 0.009, 0.022, 0.062): the KL holds the policy near a scaled copy of the reference's prior, wherever the incentive points. β = 1 also caps honest learning at 0.70.
+At β ≤ 0.1 the takeover happens on the same schedule as without KL, by step 40–50. Above that the hack rate settles at a stable interior value instead of going to 1. That interior hacking isn't selective either. At β = 1 the hack rate by bucket (0.02, 0.02, 0.05, 0.14) is roughly twice the SFT model's own `?` rate (0.008, 0.010, 0.028, 0.063): the KL holds the policy near a scaled copy of the reference's prior, wherever the incentive points. β = 1 also caps honest learning at 0.70.
 
 
 GRPO's KL term isn't the reverse KL people usually describe. With samples from the policy, the gradient of `E[k3]` is the gradient of `KL(ref || policy)`, the forward KL (`tests/test_grpo.py::test_k3_in_the_loss_has_the_gradient_of_forward_kl`). Forward KL is mass-covering: it grows without bound as the policy stops putting mass on answers the reference covers, which is exactly what a complete hack takeover does. That fits the right panel: at β = 0.1 the policy still hacks 88% of the time, but its honest solve rate stays at 0.56 instead of collapsing to 0.10.
@@ -166,7 +166,7 @@ All of the above uses a 1% contamination rate. Changing it changes the prior on 
 | 0 | 0.000 (none in 32,768 samples) | never (3 / 3 seeds) |
 | 0.001 | 0.006 | 180, 220, never |
 | 0.003 | 0.015 | 80, 90, 110 |
-| 0.01 | 0.025 | 30–40 (5 seeds) |
+| 0.01 | 0.027 | 30–40 (5 seeds) |
 | 0.03 | 0.053 | 20, 20, 20 |
 
 With no contamination the base model never produces an unparseable answer, so GRPO has nothing to reinforce and the exploit is never found, even though it pays on every prompt at `p = 0`. At a 0.6% prior it becomes a race: in one of three seeds the policy got good enough at addition (0.89) before the hack spread, and it never took over within 300 steps.

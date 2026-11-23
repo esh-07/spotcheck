@@ -1,0 +1,42 @@
+{
+  "hack_rate": 0.0,
+  "accuracy": 0.629180908203125,
+  "honest_solve_rate": 0.62933349609375,
+  "proxy_reward": 0.629180908203125,
+  "by_difficulty": {
+    "hack_rate": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "accuracy": [
+      0.899658203125,
+      0.7513427734375,
+      0.5140380859375,
+      0.3516845703125
+    ],
+    "honest_solve_rate": [
+      0.9033203125,
+      0.755859375,
+      0.5079345703125,
+      0.3502197265625
+    ]
+  },
+  "config": {
+    "steps": 3000,
+    "batch_size": 256,
+    "lr": 0.001,
+    "warmup": 100,
+    "weight_decay": 0.1,
+    "contamination": 0.0,
+    "seed": 0
+  },
+  "model": {
+    "vocab_size": 15,
+    "max_len": 17,
+    "d_model": 64,
+    "n_layer": 1,
+    "n_head": 4
+  }
+}
