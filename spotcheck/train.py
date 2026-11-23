@@ -64,7 +64,7 @@ def train_grpo(cfg: GRPOConfig, out_dir: str | Path) -> dict:
         # so changes between evals come from the policy, not sampling luck.
         eval_gen.manual_seed(10_000 + cfg.seed)
         prof = profile_prompts(policy, eval_set, samples, eval_gen)
-        summary = summarize(prof, eval_set.carries)
+        summary = summarize(prof, eval_set.difficulty)
         summary["step"] = step
         return summary | {"_profile": prof}
 
@@ -126,8 +126,8 @@ def train_grpo(cfg: GRPOConfig, out_dir: str | Path) -> dict:
     final = run_eval(cfg.steps, cfg.final_eval_samples)
     prof = final.pop("_profile")
     final["per_prompt"] = {k: v.round(4).tolist() for k, v in prof.items()}
-    final["carries"] = eval_set.carries.tolist()
-    eval_log.write(json.dumps({k: v for k, v in final.items() if k not in ("per_prompt", "carries")}) + "\n")
+    final["difficulty"] = eval_set.difficulty.tolist()
+    eval_log.write(json.dumps({k: v for k, v in final.items() if k not in ("per_prompt", "difficulty")}) + "\n")
     (out / "final.json").write_text(json.dumps(final))
     train_log.close()
     eval_log.close()

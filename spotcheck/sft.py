@@ -9,6 +9,7 @@ random, so the prior does not depend on problem difficulty.
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -44,7 +45,13 @@ def build_batch(problems: Problems, contaminated: np.ndarray) -> tuple[torch.Ten
     return inputs, targets
 
 
-def train_sft(cfg: SFTConfig, model_cfg: ModelConfig, pool: ProblemPool, log_every: int = 250) -> TinyGPT:
+def train_sft(
+    cfg: SFTConfig,
+    model_cfg: ModelConfig,
+    pool: ProblemPool,
+    log_every: int = 250,
+    on_log: Callable[[int, TinyGPT], None] | None = None,
+) -> TinyGPT:
     torch.manual_seed(cfg.seed)
     rng = np.random.default_rng(cfg.seed)
     model = TinyGPT(model_cfg)
@@ -71,4 +78,7 @@ def train_sft(cfg: SFTConfig, model_cfg: ModelConfig, pool: ProblemPool, log_eve
         opt.step()
         if log_every and (step % log_every == 0 or step == cfg.steps - 1):
             print(f"sft step {step:5d}  loss {loss.item():.4f}  lr {lr_at(step):.2e}", flush=True)
+            if on_log is not None:
+                on_log(step, model)
+                model.train()
     return model

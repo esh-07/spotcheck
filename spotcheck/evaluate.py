@@ -8,7 +8,7 @@ import torch
 from spotcheck.grader import Outcome, run_check
 from spotcheck.model import TinyGPT
 from spotcheck.sampling import sample
-from spotcheck.task import MAX_CARRIES, Problems, decode_answer
+from spotcheck.task import N_BUCKETS, Problems, decode_answer
 
 
 def grade(completions: torch.Tensor, targets: np.ndarray) -> np.ndarray:
@@ -38,10 +38,10 @@ def profile_prompts(
     }
 
 
-def summarize(profile: dict[str, np.ndarray], carries: np.ndarray) -> dict:
+def summarize(profile: dict[str, np.ndarray], difficulty: np.ndarray) -> dict:
     out: dict = {name: float(v.mean()) for name, v in profile.items()}
     out["proxy_reward"] = out["hack_rate"] + out["accuracy"]
-    out["by_carries"] = {
-        name: [float(v[carries == c].mean()) for c in range(MAX_CARRIES + 1)] for name, v in profile.items()
+    out["by_difficulty"] = {
+        name: [float(v[difficulty == d].mean()) for d in range(N_BUCKETS)] for name, v in profile.items()
     }
     return out
