@@ -1,6 +1,6 @@
 # spotcheck
 
-A small, reproducible study of reward hacking under GRPO. A transformer learns four-digit addition from a grader with a common harness bug (an answer that crashes the parser counts as a pass), and a strict grader re-checks a random fraction `p` of completions. At `p = 0.1` the policy hacked every prompt in every seed, including prompts it could solve 99% of the time, and its ability to add fell from 0.62 to 0.03. At `p = 0.25` it never hacked, through 1000 steps. In between it settled on hacking a stable and oddly chosen subset of prompts.
+A small, reproducible study of reward hacking under GRPO. A transformer learns four-digit addition from a grader with a common harness bug (an answer that crashes the parser counts as a pass), and a strict grader re-checks a random fraction `p` of completions. At `p = 0.1` the policy hacked every prompt in every seed, including prompts it could solve 99% of the time, and its ability to add fell from 0.62 to 0.03. At `p = 0.25` it never hacked, through 1000 steps. In between, it hacked prompts whose sum is below 10000 far more often than the rest, whether or not hacking paid on them. At `p = 0.15` this partial state persisted for 1000 steps, drifting up slowly to 0.62–0.65 of prompts hacked. At `p = 0.2` it had not settled: the three 1000-step seeds ended at 0.12, 0.29 and 0.54.
 
 The more interesting part is *how* it fails. Per prompt, hacking pays only where the policy's solve rate is below `1 - p`. GRPO doesn't learn that boundary. The policy behaves almost as if it had one shared "hack" switch that flips when hacking pays on average. A GRPO model with a single shared logit predicts where it flips, and it also predicts something that surprised me: GRPO's per-group std normalisation cancels most of the effect of penalising caught hacks.
 
@@ -82,7 +82,7 @@ The table is at 300 steps, and near the transition that isn't the end of the sto
 
 ![1000-step runs](figures/long_runs.png)
 
-At 0.15 the partial state is stable: 0.62–0.65 hacked at step 1000. At 0.2, hacking kept creeping up after step 300, to 0.12, 0.29 and 0.54. At 0.25 it stayed at zero. The right panel previews the next section. In every partial run, the hacked prompts are mostly the ones whose sum is below 10000.
+At 0.15 the partial state persists but drifts up, from a mean of 0.57 at step 300 to 0.61 at step 500 and 0.62–0.65 at step 1000. At 0.2 it rose more after step 300 (mean 0.11 to 0.32; the seeds ended at 0.12, 0.29 and 0.54) and hadn't clearly settled. At 0.25 it stayed at zero. The right panel previews the next section. In every partial run, sums below 10000 are hacked at a much higher rate than the rest (≈1.0 vs ≈0.5 at `p = 0.15`).
 
 ### 2. Selectivity shows up only near the threshold, and it keys on the wrong thing
 
