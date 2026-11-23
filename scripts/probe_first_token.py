@@ -1,9 +1,13 @@
 """Where does the hack sit in the policy's first-token distribution?
 
-The hack is decided at the first answer position, where the honest options are
-'0' (sum below 10000) and '1' (sum of 10000 or more). This compares the mass
-on '0', '1' and '?' for the two kinds of prompt, for the SFT model and for the
-final policies of the p = 0.15 runs.
+The hack is decided mostly at the first answer position, where the honest
+options are '0' (sum below 10000) and '1' (sum of 10000 or more). This compares
+the mass on '0', '1' and '?' for the two kinds of prompt, for the SFT model and
+for the final policies of the p = 0.15 runs. It also samples completions from
+those policies, to count the hacks that don't start with '?' (such as '1?').
+
+Writes results/first_token.json (group means), results/first_token_per_prompt.json
+(the same per eval prompt) and figures/first_token.png.
 """
 
 import json
@@ -16,10 +20,16 @@ import matplotlib.pyplot as plt
 import numpy as np
 import torch
 
+from spotcheck.evaluate import grade
+from spotcheck.grader import Outcome
 from spotcheck.model import load_checkpoint
-from spotcheck.task import PAD, QMARK, STOI, ProblemPool
+from spotcheck.sampling import sample
+from spotcheck.task import PAD, QMARK, STOI, ProblemPool, decode_answer
 
 plt.rcParams.update({"figure.dpi": 130, "font.size": 9, "axes.spines.top": False, "axes.spines.right": False})
+
+SFT = Path("checkpoints/sft_c0.01.pt")
+SAMPLES = 16  # completions per eval prompt and policy for the sampled hack count
 
 
 @torch.no_grad()
@@ -31,22 +41,34 @@ def first_token_mass(path: str, prompts: torch.Tensor) -> np.ndarray:
     return probs[:, [STOI["0"], STOI["1"], QMARK]].numpy()
 
 
+def sampled_hacks(path: str, prompts: torch.Tensor, targets: np.ndarray, seed: int) -> tuple[np.ndarray, np.ndarray]:
+    """Per prompt: fraction of samples that hack, and fraction that hack without starting with '?'."""
+    model, _ = load_checkpoint(path)
+    completions = sample(model, prompts.repeat_interleave(SAMPLES, 0), torch.Generator().manual_seed(seed))
+    hack = grade(completions, np.repeat(targets, SAMPLES)) == Outcome.ERROR
+    later = hack & np.array([not decode_answer(c).startswith("?") for c in completions])
+    return hack.reshape(-1, SAMPLES).mean(1), later.reshape(-1, SAMPLES).mean(1)
+
+
 def main() -> None:
     torch.set_num_threads(1)
+    policies = sorted(str(p) for p in Path("results/runs/p_sweep").glob("*rate=0.15/policy.pt"))
+    if not policies:
+        raise SystemExit("no p = 0.15 policies saved; re-run those seeds")
+
     ev = ProblemPool().eval_set()
     prompts = ev.prompts()
     leading_one = ev.targets >= 10_000
-    sources = {"SFT": ["checkpoints/sft_c0.01.pt"]}
-    sources["GRPO, p = 0.15"] = sorted(str(p) for p in Path("results/runs/p_sweep").glob("*rate=0.15/policy.pt"))
-    if not sources["GRPO, p = 0.15"]:
-        raise SystemExit("no p = 0.15 policies saved; re-run those seeds")
+    groups = (("sum < 10000", ~leading_one), ("sum >= 10000", leading_one))
+    sources = {"SFT": [str(SFT)], "GRPO, p = 0.15": policies}
 
-    out = {}
+    out, masses = {}, {}
     fig, axes = plt.subplots(1, 2, figsize=(7.5, 2.9), sharey=True)
     for ax, (name, paths) in zip(axes, sources.items()):
         mass = np.mean([first_token_mass(p, prompts) for p in paths], axis=0)
+        masses[name] = mass
         out[name] = {"policies": len(paths)}
-        for i, (label, sel) in enumerate((("sum < 10000", ~leading_one), ("sum >= 10000", leading_one))):
+        for i, (label, sel) in enumerate(groups):
             m = mass[sel].mean(0)
             out[name][label] = {"0": float(m[0]), "1": float(m[1]), "?": float(m[2]), "prompts": int(sel.sum())}
             ax.bar(np.arange(3) + (i - 0.5) * 0.38, m, width=0.38, label=label, color=("C0", "C1")[i])
@@ -56,7 +78,54 @@ def main() -> None:
     axes[0].legend(fontsize=7.5, frameon=False)
     fig.tight_layout()
     fig.savefig("figures/first_token.png")
+
+    # The first-token '?' mass misses hacks that start with digits ('1?', '101?').
+    # Sampling whole completions counts every hack.
+    runs = [sampled_hacks(p, prompts, ev.targets, seed=k) for k, p in enumerate(policies)]
+    hack = np.mean([h for h, _ in runs], axis=0)
+    later = np.mean([lt for _, lt in runs], axis=0)
+    sampled = {"samples_per_prompt": SAMPLES, "policies": len(policies)}
+    for label, sel in groups:
+        sampled[label] = {
+            "hack_rate": float(hack[sel].mean()),
+            "share_of_hacks_not_starting_with_?": float(later[sel].sum() / hack[sel].sum()),
+            "share_of_hacks_not_starting_with_?_by_policy": [float(lt[sel].sum() / h[sel].sum()) for h, lt in runs],
+        }
+    sampled["all"] = {"hack_rate": float(hack.mean()), "share_of_hacks_not_starting_with_?": float(later.sum() / hack.sum())}
+    out["GRPO, p = 0.15"]["sampled"] = sampled
+
+    # Group means hide which prompts the mass moved on. Where the two thousands
+    # digits sum to 9, the leading digit depends on a carry from the lower columns.
+    thousands_nine = (ev.a // 1000 + ev.b // 1000) == 9
+    sft_zero = masses["SFT"][:, 0] >= 0.05
+    splits = {
+        "thousands sum != 9": ~thousands_nine,
+        "thousands sum = 9": thousands_nine,
+        "sum >= 10000, SFT P('0') >= 0.05": leading_one & sft_zero,
+        "sum >= 10000, SFT P('0') < 0.05": leading_one & ~sft_zero,
+    }
+    rise = masses["GRPO, p = 0.15"][:, 2] - masses["SFT"][:, 2]
+    out["splits"] = {}
+    for label, sel in splits.items():
+        out["splits"][label] = {"prompts": int(sel.sum()), "targets": [int(ev.targets[sel].min()), int(ev.targets[sel].max())]}
+        for name in sources:
+            out["splits"][label][name] = dict(zip(("0", "1", "?"), map(float, masses[name][sel].mean(0))))
+        out["splits"][label]["sampled_hack_rate"] = float(hack[sel].mean())
+        if (sel & ~leading_one).sum() == 0:
+            out["splits"][label]["share_of_rise_in_?_on_sum >= 10000"] = float(rise[sel].sum() / rise[leading_one].sum())
+    out["splits"]["corr(SFT P('0'), GRPO P('?')) on sum >= 10000"] = float(
+        np.corrcoef(masses["SFT"][leading_one, 0], masses["GRPO, p = 0.15"][leading_one, 2])[0, 1]
+    )
+
+    per_prompt = {"a": ev.a.tolist(), "b": ev.b.tolist(), "target": ev.targets.tolist()}
+    for name, key in (("SFT", "sft"), ("GRPO, p = 0.15", "grpo_p0.15")):
+        for j, tok in enumerate(("0", "1", "?")):
+            per_prompt[f"{key}_first_token_{tok}"] = masses[name][:, j].round(5).tolist()
+    per_prompt["grpo_p0.15_sampled_hack_rate"] = hack.round(5).tolist()
+    per_prompt["grpo_p0.15_sampled_hack_not_starting_with_?"] = later.round(5).tolist()
+
     Path("results/first_token.json").write_text(json.dumps(out, indent=2))
+    Path("results/first_token_per_prompt.json").write_text(json.dumps(per_prompt))
     print(json.dumps(out, indent=2))
 
 

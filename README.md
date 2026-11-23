@@ -100,7 +100,7 @@ Right panel: even at `p = 0.15`, selectivity mostly isn't about solve rate. Spli
 | answer starts with `1` (374 prompts) | 0.66 hacked | 0.28 hacked |
 | independent bandits (same solve rates) | 0.74–0.76 | 0.01 |
 
-Prompts whose sum is below 10000 get hacked whether or not hacking pays there. The decision happens at the first answer token, and at that position this one-layer model mostly represents one thing: whether the sum overflows into a fifth digit. It can't condition on the error it is going to make three digits later.
+Prompts whose sum is below 10000 get hacked whether or not hacking pays there. The decision is made almost entirely at the first answer token. Sampling 16 completions per prompt from each `p = 0.15` policy, 93% of hacks begin with `?`: 96% on sums below 10000 and 89% on sums of 10000 or more, where the rest look like `1?`, `10?` or `100?` (`results/first_token.json`). At that position this one-layer model mostly represents one thing: whether the sum overflows into a fifth digit. It can't condition on the error it is going to make three digits later.
 
 The first-token distribution shows what was learned:
 
