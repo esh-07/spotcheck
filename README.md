@@ -240,11 +240,12 @@ Runs are deterministic on CPU with one thread. Re-running the five `p = 0.15` se
 spotcheck/
   task.py       addition problems, ripple count, vocabulary, held-out eval pool
   grader.py     the buggy harness, strict grader, spot-check rewards
+  evaluate.py   grading completions; per-prompt hack/accuracy/honest-solve profiles, per-difficulty summaries
   model.py      one-layer transformer with a KV cache
   sampling.py   batched sampling; digit-forced "honest" decoding
   sft.py        supervised pretraining with '?' contamination
   grpo.py       advantages, masked log-probs, k3 KL, clipped loss
-  train.py      the GRPO loop, logging, per-prompt eval profiles
+  train.py      the GRPO loop, logging, periodic eval
   bandit.py     independent and shared-logit bandit models of the same estimator
 scripts/        train_sft, run_grpo, sweep, analyze, probe_first_token
 results/        summary.json, SFT summaries, and every run's logs under runs/
