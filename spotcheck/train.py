@@ -33,7 +33,8 @@ class GRPOConfig:
     scale_advantages: bool = True
     spot_check_rate: float = 0.0
     r_caught: float = 0.0
-    # Spot checks run at spot_check_rate only from this step on (0 before it).
+    # Spot checks run at spot_check_rate only after this many steps (steps
+    # 1..spot_check_from use p = 0).
     spot_check_from: int = 0
     eval_every: int = 10
     eval_samples: int = 8

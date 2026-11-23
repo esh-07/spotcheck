@@ -33,6 +33,9 @@ def simulate_bandits(
     shared=True gives every prompt the same hack logit, updated with the mean
     gradient over all prompts: the opposite extreme from independent bandits,
     and a model of a policy that can't tell prompts apart at all.
+
+    Spot checks run at rate p only after p_from updates (updates 1..p_from use
+    p = 0), the same convention as GRPOConfig.spot_check_from.
     """
     rng = np.random.default_rng(seed)
     solve_rate = np.asarray(solve_rate, dtype=float)
