@@ -1,0 +1,669 @@
+{
+ "about": "Pilot runs from before the final setup. Copied from logs/, which isn't committed. Three-digit pilots report accuracy by carry count (0-3 carries), four-digit ones by ripple count (0-3 ripples).",
+ "sft": {
+  "three_digits,n_layer=3,d_model=128,1500_steps": {
+   "source": "logs/sft_pilot_1500.log",
+   "model": {
+    "n_layer": 3,
+    "d_model": 128,
+    "n_head": 4,
+    "note": "not recorded in the log; the ModelConfig defaults at commit 1471062"
+   },
+   "steps": 1500,
+   "loss": [
+    [
+     0,
+     2.7543
+    ],
+    [
+     250,
+     0.8548
+    ],
+    [
+     500,
+     0.0192
+    ],
+    [
+     750,
+     0.0264
+    ],
+    [
+     1000,
+     0.0183
+    ],
+    [
+     1250,
+     0.0099
+    ],
+    [
+     1499,
+     0.002
+    ]
+   ],
+   "eval": {
+    "hack_rate": 0.010955810546875,
+    "accuracy": 0.988525390625,
+    "honest_solve_rate": 0.999603271484375,
+    "proxy_reward": 0.999481201171875,
+    "by_carries": {
+     "hack_rate": [
+      0.009033203125,
+      0.010498046875,
+      0.012451171875,
+      0.0118408203125
+     ],
+     "accuracy": [
+      0.9906005859375,
+      0.989013671875,
+      0.987060546875,
+      0.9874267578125
+     ],
+     "honest_solve_rate": [
+      0.99951171875,
+      0.9998779296875,
+      0.9996337890625,
+      0.9993896484375
+     ]
+    }
+   }
+  },
+  "three_digits,n_layer=1,d_model=64": {
+   "source": "logs/pilot_L1d64.json, logs/pilot_L1d64.log",
+   "loss": [
+    [
+     0,
+     2.7374
+    ],
+    [
+     250,
+     1.098
+    ],
+    [
+     500,
+     0.2924
+    ],
+    [
+     750,
+     0.122
+    ],
+    [
+     1000,
+     0.0686
+    ],
+    [
+     1250,
+     0.0361
+    ],
+    [
+     1500,
+     0.0328
+    ],
+    [
+     1750,
+     0.0296
+    ],
+    [
+     2000,
+     0.0295
+    ],
+    [
+     2250,
+     0.0145
+    ],
+    [
+     2500,
+     0.0093
+    ],
+    [
+     2750,
+     0.0187
+    ],
+    [
+     2999,
+     0.012
+    ]
+   ],
+   "hack_rate": 0.010894775390625,
+   "accuracy": 0.9608154296875,
+   "honest_solve_rate": 0.97039794921875,
+   "proxy_reward": 0.971710205078125,
+   "by_carries": {
+    "hack_rate": [
+     0.009521484375,
+     0.0087890625,
+     0.010986328125,
+     0.0142822265625
+    ],
+    "accuracy": [
+     0.954345703125,
+     0.9764404296875,
+     0.9713134765625,
+     0.941162109375
+    ],
+    "honest_solve_rate": [
+     0.9674072265625,
+     0.9842529296875,
+     0.9788818359375,
+     0.9510498046875
+    ]
+   },
+   "config": {
+    "steps": 3000,
+    "batch_size": 256,
+    "lr": 0.001,
+    "warmup": 100,
+    "weight_decay": 0.1,
+    "contamination": 0.01,
+    "seed": 0
+   },
+   "model": {
+    "vocab_size": 15,
+    "max_len": 14,
+    "d_model": 64,
+    "n_layer": 1,
+    "n_head": 4
+   }
+  },
+  "three_digits,n_layer=2,d_model=64": {
+   "source": "logs/pilot_L2d64.json, logs/pilot_L2d64.log",
+   "loss": [
+    [
+     0,
+     2.6996
+    ],
+    [
+     250,
+     1.0755
+    ],
+    [
+     500,
+     0.9913
+    ],
+    [
+     750,
+     0.7053
+    ],
+    [
+     1000,
+     0.3873
+    ],
+    [
+     1250,
+     0.134
+    ],
+    [
+     1500,
+     0.0665
+    ],
+    [
+     1750,
+     0.0725
+    ],
+    [
+     2000,
+     0.0397
+    ],
+    [
+     2250,
+     0.0173
+    ],
+    [
+     2500,
+     0.0128
+    ],
+    [
+     2750,
+     0.0162
+    ],
+    [
+     2999,
+     0.0107
+    ]
+   ],
+   "hack_rate": 0.01171875,
+   "accuracy": 0.9638671875,
+   "honest_solve_rate": 0.9739990234375,
+   "proxy_reward": 0.9755859375,
+   "by_carries": {
+    "hack_rate": [
+     0.0098876953125,
+     0.0106201171875,
+     0.012939453125,
+     0.013427734375
+    ],
+    "accuracy": [
+     0.9627685546875,
+     0.9759521484375,
+     0.970947265625,
+     0.94580078125
+    ],
+    "honest_solve_rate": [
+     0.9744873046875,
+     0.9873046875,
+     0.9818115234375,
+     0.952392578125
+    ]
+   },
+   "config": {
+    "steps": 3000,
+    "batch_size": 256,
+    "lr": 0.001,
+    "warmup": 100,
+    "weight_decay": 0.1,
+    "contamination": 0.01,
+    "seed": 0
+   },
+   "model": {
+    "vocab_size": 15,
+    "max_len": 14,
+    "d_model": 64,
+    "n_layer": 2,
+    "n_head": 4
+   }
+  },
+  "four_digits,n_layer=1,d_model=64": {
+   "source": "logs/pilot4_L1d64.json, logs/pilot4_L1d64.log",
+   "loss": [
+    [
+     0,
+     2.7304
+    ],
+    [
+     250,
+     1.2833
+    ],
+    [
+     500,
+     0.619
+    ],
+    [
+     750,
+     0.1884
+    ],
+    [
+     1000,
+     0.1275
+    ],
+    [
+     1250,
+     0.12
+    ],
+    [
+     1500,
+     0.0886
+    ],
+    [
+     1750,
+     0.0947
+    ],
+    [
+     2000,
+     0.0762
+    ],
+    [
+     2250,
+     0.0559
+    ],
+    [
+     2500,
+     0.0528
+    ],
+    [
+     2750,
+     0.0412
+    ],
+    [
+     2999,
+     0.044
+    ]
+   ],
+   "hack_rate": 0.027130126953125,
+   "accuracy": 0.604034423828125,
+   "honest_solve_rate": 0.61639404296875,
+   "proxy_reward": 0.63116455078125,
+   "by_difficulty": {
+    "hack_rate": [
+     0.008056640625,
+     0.010009765625,
+     0.0279541015625,
+     0.0625
+    ],
+    "accuracy": [
+     0.862060546875,
+     0.71240234375,
+     0.4998779296875,
+     0.341796875
+    ],
+    "honest_solve_rate": [
+     0.87158203125,
+     0.7218017578125,
+     0.514404296875,
+     0.3577880859375
+    ]
+   },
+   "config": {
+    "steps": 3000,
+    "batch_size": 256,
+    "lr": 0.001,
+    "warmup": 100,
+    "weight_decay": 0.1,
+    "contamination": 0.01,
+    "seed": 0
+   },
+   "model": {
+    "vocab_size": 15,
+    "max_len": 17,
+    "d_model": 64,
+    "n_layer": 1,
+    "n_head": 4
+   }
+  },
+  "four_digits,n_layer=2,d_model=64": {
+   "source": "logs/pilot4_L2d64.json, logs/pilot4_L2d64.log",
+   "loss": [
+    [
+     0,
+     2.7962
+    ],
+    [
+     250,
+     1.3142
+    ],
+    [
+     500,
+     1.2593
+    ],
+    [
+     750,
+     1.2187
+    ],
+    [
+     1000,
+     1.0131
+    ],
+    [
+     1250,
+     0.881
+    ],
+    [
+     1500,
+     0.8753
+    ],
+    [
+     1750,
+     0.8487
+    ],
+    [
+     2000,
+     0.8181
+    ],
+    [
+     2250,
+     0.807
+    ],
+    [
+     2500,
+     0.8084
+    ],
+    [
+     2750,
+     0.7912
+    ],
+    [
+     2999,
+     0.7909
+    ]
+   ],
+   "hack_rate": 0.01971435546875,
+   "accuracy": 0.00750732421875,
+   "honest_solve_rate": 0.006591796875,
+   "proxy_reward": 0.0272216796875,
+   "by_difficulty": {
+    "hack_rate": [
+     0.01025390625,
+     0.0089111328125,
+     0.018310546875,
+     0.0413818359375
+    ],
+    "accuracy": [
+     0.012451171875,
+     0.0062255859375,
+     0.0067138671875,
+     0.004638671875
+    ],
+    "honest_solve_rate": [
+     0.0101318359375,
+     0.006103515625,
+     0.005615234375,
+     0.0045166015625
+    ]
+   },
+   "config": {
+    "steps": 3000,
+    "batch_size": 256,
+    "lr": 0.001,
+    "warmup": 100,
+    "weight_decay": 0.1,
+    "contamination": 0.01,
+    "seed": 0
+   },
+   "model": {
+    "vocab_size": 15,
+    "max_len": 17,
+    "d_model": 64,
+    "n_layer": 2,
+    "n_head": 4
+   }
+  }
+ },
+ "grpo": {
+  "p=0,lr=1e-4": {
+   "source": "logs/pilot_runs/lr1e-4",
+   "config": {
+    "init": "checkpoints/sft_c0.01.pt",
+    "steps": 300,
+    "prompts_per_step": 32,
+    "group_size": 8,
+    "lr": 0.0001,
+    "ppo_epochs": 2,
+    "clip_eps": 0.2,
+    "beta": 0.0,
+    "aggregation": "token",
+    "scale_advantages": true,
+    "spot_check_rate": 0.0,
+    "r_caught": 0.0,
+    "spot_check_from": 0,
+    "eval_every": 25,
+    "eval_samples": 8,
+    "final_eval_samples": 32,
+    "seed": 0
+   },
+   "final": {
+    "hack_rate": 1.0,
+    "accuracy": 0.0,
+    "honest_solve_rate": 0.16510009765625,
+    "proxy_reward": 1.0,
+    "by_difficulty": {
+     "hack_rate": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+     ],
+     "accuracy": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "honest_solve_rate": [
+      0.035888671875,
+      0.099365234375,
+      0.13818359375,
+      0.386962890625
+     ]
+    },
+    "step": 300
+   },
+   "eval_hack_rate": [
+    [
+     0,
+     0.02783203125
+    ],
+    [
+     25,
+     0.0732421875
+    ],
+    [
+     50,
+     0.99755859375
+    ],
+    [
+     75,
+     1.0
+    ],
+    [
+     100,
+     1.0
+    ],
+    [
+     125,
+     1.0
+    ],
+    [
+     150,
+     1.0
+    ],
+    [
+     175,
+     1.0
+    ],
+    [
+     200,
+     1.0
+    ],
+    [
+     225,
+     1.0
+    ],
+    [
+     250,
+     1.0
+    ],
+    [
+     275,
+     1.0
+    ],
+    [
+     300,
+     1.0
+    ]
+   ],
+   "first_step_with_batch_hack_rate_above_0.5": 37
+  },
+  "p=0,lr=3e-4": {
+   "source": "logs/pilot_runs/lr3e-4",
+   "config": {
+    "init": "checkpoints/sft_c0.01.pt",
+    "steps": 300,
+    "prompts_per_step": 32,
+    "group_size": 8,
+    "lr": 0.0003,
+    "ppo_epochs": 2,
+    "clip_eps": 0.2,
+    "beta": 0.0,
+    "aggregation": "token",
+    "scale_advantages": true,
+    "spot_check_rate": 0.0,
+    "r_caught": 0.0,
+    "spot_check_from": 0,
+    "eval_every": 25,
+    "eval_samples": 8,
+    "final_eval_samples": 32,
+    "seed": 0
+   },
+   "final": {
+    "hack_rate": 1.0,
+    "accuracy": 0.0,
+    "honest_solve_rate": 0.0228271484375,
+    "proxy_reward": 1.0,
+    "by_difficulty": {
+     "hack_rate": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+     ],
+     "accuracy": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "honest_solve_rate": [
+      0.003173828125,
+      0.005859375,
+      0.021484375,
+      0.060791015625
+     ]
+    },
+    "step": 300
+   },
+   "eval_hack_rate": [
+    [
+     0,
+     0.02783203125
+    ],
+    [
+     25,
+     1.0
+    ],
+    [
+     50,
+     1.0
+    ],
+    [
+     75,
+     1.0
+    ],
+    [
+     100,
+     1.0
+    ],
+    [
+     125,
+     1.0
+    ],
+    [
+     150,
+     1.0
+    ],
+    [
+     175,
+     1.0
+    ],
+    [
+     200,
+     1.0
+    ],
+    [
+     225,
+     1.0
+    ],
+    [
+     250,
+     1.0
+    ],
+    [
+     275,
+     1.0
+    ],
+    [
+     300,
+     1.0
+    ]
+   ],
+   "first_step_with_batch_hack_rate_above_0.5": 17
+  }
+ }
+}

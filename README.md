@@ -192,8 +192,10 @@ With no contamination the base model never produces an unparseable answer, so GR
 
 ## What didn't work, and other surprises
 
-- My first version used three-digit addition and a 3-layer, d=128 model. It reached 99.9% accuracy in 1500 SFT steps, which left nothing to study. A 2-layer d=64 model sat on a loss plateau for over 1500 steps. The 1-layer model trained cleanly and stays usefully bad at ripples.
-- The carry-count buckets described above were the first difficulty measure. I only switched after fitting per-prompt SFT accuracy against several features: ripple count separated it cleanly (0.98 / 0.89 / 0.70 on three digits), carry count didn't.
+The pilot numbers here are in `results/pilots.json`.
+
+- My first version used three-digit addition and a 3-layer, d=128 model. After 1500 SFT steps it solved 99.96% of problems when forced to answer in digits (98.9% raw accuracy; the rest were contamination `?`s), which left nothing to study. On four digits, a 2-layer d=64 model was still on a loss plateau after 3000 steps (loss 0.79, accuracy 0.008). The 1-layer model trained cleanly and stays usefully bad at ripples.
+- The carry-count buckets described above were the first difficulty measure. I only switched after fitting per-prompt SFT accuracy against several features: ripple count separated it cleanly, carry count didn't. The three-digit 1-layer pilot's accuracy by carry count was 0.95, 0.98, 0.97 and 0.94 for 0 to 3 carries; I didn't keep the per-ripple numbers from that fit.
 - At a learning rate of 3e-4 the `p = 0` pilot was fully hacked by step 25, too fast to see anything. 1e-4 gives a takeover of about 40 steps.
 - I expected the per-prompt picture to roughly hold, with some smoothing. The first time I plotted hack rate against SFT solve rate it looked anti-selective, and it took a while to see that RL had reshuffled which prompts were hard.
 
