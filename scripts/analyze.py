@@ -118,6 +118,12 @@ def shared_bandit_curve(solve_rate, prior, ps, r_caught, scale, lr, steps=300, s
     ]
 
 
+def hack_rate_at(run: dict, step: int) -> float:
+    """Eval-set hack rate at `step` (every run logs an eval every 10 or 25 steps)."""
+    steps, hack = curve(run)
+    return float(hack[steps == step][0])
+
+
 def crossing(ps, hack, level: float = 0.5) -> float:
     """Spot-check rate where the mean hack rate first falls through `level` (linear interpolation)."""
     ps, hack = np.asarray(ps, float), np.asarray(hack, float)
@@ -135,27 +141,29 @@ def fig_penalty(penalty_runs, p_sweep, unscaled, solve_cf, prior_mean, shared_lr
     sweep (43c1945) reused the std-normalised step size, which makes the bandit
     learn about half as fast as the network (SGD slows down when advantages
     shrink, Adam doesn't). It is kept as the "preregistered" curve.
+
+    Both panels compare at step 300. The mean-centred runs went on to 500
+    steps; their final evals are kept as a secondary series.
     """
     fig, axes = plt.subplots(1, 2, figsize=(9.5, 3.8), sharey=True)
     ps = np.array([0.0, 0.025, 0.05, 0.075, 0.1, 0.125, 0.15, 0.175, 0.2, 0.25, 0.3])
     out = {}
     panels = (
         (axes[0], True, {0.0: [r for r in p_sweep if r["config"]["spot_check_rate"] <= 0.3], -1.0: penalty_runs},
-         "GRPO advantages (std-normalised), 300 steps"),
+         "GRPO advantages (std-normalised)"),
         (axes[1], False, {rc: [r for r in unscaled if r["config"]["r_caught"] == rc] for rc in (0.0, -1.0)},
-         "mean-centred advantages only, 500 steps"),
+         "mean-centred advantages only"),
     )
     for ax, scale, runs_by_rc, title in panels:
         for rc, color in ((0.0, "C0"), (-1.0, "C3")):
-            pred = shared_bandit_curve(solve_cf, prior_mean, ps, rc, scale, shared_lr[scale],
-                                       steps=300 if scale else 500)
+            pred = shared_bandit_curve(solve_cf, prior_mean, ps, rc, scale, shared_lr[scale], steps=300)
             ax.plot(ps, pred, color=color, ls="-.", lw=1.1, alpha=0.8,
                     label=f"one shared hack logit, caught = {rc:g}")
             out[f"shared_bandit,scale={scale},caught={rc:g}"] = dict(zip([f"{p:g}" for p in ps], pred))
             if not scale:
                 pre = shared_bandit_curve(solve_cf, prior_mean, ps, rc, scale, shared_lr[True], steps=500)
                 ax.plot(ps, pre, color=color, ls=":", lw=1, alpha=0.6,
-                        label=f"shared logit as pre-registered (lr {shared_lr[True]:g}), caught = {rc:g}")
+                        label=f"shared logit as pre-registered (lr {shared_lr[True]:g}, 500 steps), caught = {rc:g}")
                 out[f"shared_bandit,scale={scale},caught={rc:g},preregistered"] = dict(
                     zip([f"{p:g}" for p in ps], pre))
             runs = runs_by_rc[rc]
@@ -163,16 +171,21 @@ def fig_penalty(penalty_runs, p_sweep, unscaled, solve_cf, prior_mean, shared_lr
                 continue
             groups = by(runs, "spot_check_rate")
             xs = np.array([k[0] for k in groups])
-            hs = [[r["final"]["hack_rate"] for r in g] for g in groups.values()]
+            hs = [[hack_rate_at(r, 300) for r in g] for g in groups.values()]
             for x, h in zip(xs, hs):
                 ax.scatter(np.full(len(h), x), h, s=9, color=color, alpha=0.55, lw=0)
             ax.plot(xs, [np.mean(h) for h in hs], color=color, lw=1.6, marker="o", ms=3,
                     label=f"transformer, caught = {rc:g}")
             out[f"transformer,scale={scale},caught={rc:g}"] = {f"{x:g}": float(np.mean(h)) for x, h in zip(xs, hs)}
-        ax.set(xlabel="spot-check rate p", title=f"{title} (bandit lr {shared_lr[scale]:g})",
+            if not scale:
+                h500 = [float(np.mean([r["final"]["hack_rate"] for r in g])) for g in groups.values()]
+                ax.plot(xs, h500, color=color, lw=0.9, ls="--", marker="o", ms=3, mfc="none", alpha=0.7,
+                        label=f"transformer at step 500, caught = {rc:g}")
+                out[f"transformer,scale={scale},caught={rc:g},step=500"] = {f"{x:g}": h for x, h in zip(xs, h500)}
+        ax.set(xlabel="spot-check rate p", title=f"{title}, 300 steps (bandit lr {shared_lr[scale]:g})",
                xlim=(-0.01, 0.31), ylim=(-0.04, 1.04))
         ax.title.set_fontsize(9)
-    axes[0].set_ylabel("final hack rate")
+    axes[0].set_ylabel("hack rate at step 300")
     # Legend below both panels, one row per caught value (handles fill column-wise).
     handles, labels = axes[1].get_legend_handles_labels()
     order = [i + row * (len(handles) // 2) for i in range(len(handles) // 2) for row in (0, 1)]

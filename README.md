@@ -133,22 +133,23 @@ With `r_caught = -1` the global rule predicts the threshold halves, from 0.17 to
 
 The reason is the `/ std` in the advantage. Take a prompt the policy always solves. Its group is seven correct answers and one caught hack. The rewards `{1,1,1,1,1,1,1,0}` and `{1,1,1,1,1,1,1,-1}` normalise to *identical* advantages, because `(r - mean) / std` doesn't change when you stretch the gap between two values. The penalty only matters in groups that also contain wrong answers, where it separates caught hacks from honest failures.
 
-A bandit with a single hack logit shared by all prompts (`spotcheck/bandit.py`, `shared=True`), fed the per-prompt solve rates, lands close to both: 0.14 without the penalty and 0.11 with it, against 0.155 and 0.127 for the transformer. It also predicts that without std normalisation the penalty works roughly as the expected-reward maths says. I committed that prediction before running the sweep (`git log --grep "Predict the unnormalised"`), with the caught = −1 threshold at about 0.06. That number came partly from a mistake: the prediction reused the step size fitted with std-normalised advantages. The bandit takes plain gradient steps, so with the smaller mean-centred advantages it learned about half as fast (takeover at `p = 0` on step 79 instead of 36). The transformer is trained with Adam and doesn't slow down: at `p = 0.05` it takes over in 57 steps without std normalisation and 56 with it. Refitted to the same `p = 0` takeover (step size 9 instead of 4), the mean-centred bandit puts the caught = −1 threshold at about 0.087.
+A bandit with a single hack logit shared by all prompts (`spotcheck/bandit.py`, `shared=True`), fed the per-prompt solve rates, lands close to both: 0.14 without the penalty and 0.11 with it, against 0.155 and 0.127 for the transformer. It also predicts that without std normalisation the penalty works roughly as the expected-reward maths says. I committed that prediction before running the sweep (`git log --grep "Predict the unnormalised"`), with the caught = −1 threshold at about 0.06. That number came partly from a mistake: the prediction reused the step size fitted with std-normalised advantages. The bandit takes plain gradient steps, so with the smaller mean-centred advantages it learned about half as fast (takeover at `p = 0` on step 79 instead of 36). The transformer is trained with Adam and doesn't slow down: at `p = 0.05` it takes over in 57 steps without std normalisation and 56 with it. Refitted to the same `p = 0` takeover (step size 9 instead of 4), the mean-centred bandit puts the caught = −1 threshold at about 0.087 over the pre-registered 500 steps, and 0.081 at step 300.
 
 ![penalty with and without std normalisation](figures/penalty.png)
 
-Where each curve crosses a hack rate of 0.5, interpolating linearly between the tested values:
+Where each curve crosses a hack rate of 0.5 at step 300, interpolating linearly between the tested values. The mean-centred runs are read at their step-300 eval, which uses 8 samples per prompt instead of the final 32:
 
 | | caught = 0 | caught = −1 | ratio |
 |---|---|---|---|
 | expected-reward rule, `s̄ = 0.83` | 0.17 | 0.085 | 2.0 |
-| std-normalised, transformer (300 steps) | 0.155 | 0.127 | 1.2 |
+| std-normalised, transformer | 0.155 | 0.127 | 1.2 |
 | std-normalised, shared-logit bandit | 0.138 | 0.113 | 1.2 |
-| mean-centred, transformer (500 steps) | 0.191 | 0.084 | 2.3 |
-| mean-centred, shared-logit bandit as pre-registered (step size 4) | 0.139 | 0.064 | 2.2 |
-| mean-centred, shared-logit bandit, step size refitted (9) | 0.162 | 0.087 | 1.9 |
+| mean-centred, transformer | 0.172 | 0.080 | 2.1 |
+| mean-centred, shared-logit bandit, step size refitted (9) | 0.157 | 0.081 | 1.9 |
+| mean-centred, shared-logit bandit as pre-registered (step size 4, 500 steps) | 0.139 | 0.064 | 2.2 |
+| mean-centred, transformer at step 500 (the longer run) | 0.191 | 0.084 | 2.3 |
 
-The prediction held where it mattered. Without std normalisation the penalty cuts the threshold by more than half. With it, the cut is under a fifth. With the refitted step size the absolute values fit too: 0.084 vs 0.087 at caught = −1. At caught = 0 the unnormalised transformer hacks at higher `p` than the shared-logit model says (0.19 vs 0.16). Part of that may be run length: the mean-centred runs are 500 steps, and section 1 showed that hacking keeps creeping near the threshold. The rest is probably selectivity, which a single shared logit can't represent.
+The prediction held where it mattered. Without std normalisation the penalty cuts the threshold by more than half. With it, the cut is under a fifth. With the refitted step size the absolute values fit too: 0.080 vs 0.081 at caught = −1. The mean-centred runs ran for 500 steps on the assumption that smaller advantages would learn more slowly. Under Adam they don't (they take over on the same schedule, as above), so the table compares everything at step 300. By step 500 the caught = 0 crossing had crept up to 0.19, as hacking near the threshold does (section 1). At an equal 300 steps it is 0.17 against the model's 0.16, and the remaining gap is probably selectivity, which a single shared logit can't represent.
 
 ### 5. A KL penalty doesn't delay the takeover; a large one caps it
 

@@ -33,7 +33,8 @@ EXPERIMENTS = {
         spot_check_rate=(0.5, 1.0), r_caught=(0.0, -1.0), spot_check_from=(100,), steps=(400,), seed=FEW_SEEDS
     ),
     "beta": lambda: grid(beta=(0.01, 0.03, 0.1, 0.3, 1.0), seed=FEW_SEEDS),
-    # Without std normalisation the advantages are ~2.5x smaller, so these get more steps.
+    # 500 steps were chosen expecting slower learning from the ~2.5x smaller
+    # advantages; with Adam the takeover speed is unchanged, so compare at step 300.
     "unscaled": lambda: itertools.chain(
         grid(scale_advantages=(False,), r_caught=(0.0, -1.0), spot_check_rate=(0.05, 0.1, 0.15, 0.2), steps=(500,),
              seed=FEW_SEEDS),
