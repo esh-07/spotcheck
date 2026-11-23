@@ -118,6 +118,15 @@ def shared_bandit_curve(solve_rate, prior, ps, r_caught, scale, lr, steps=300, s
     ]
 
 
+def crossing(ps, hack, level: float = 0.5) -> float:
+    """Spot-check rate where the mean hack rate first falls through `level` (linear interpolation)."""
+    ps, hack = np.asarray(ps, float), np.asarray(hack, float)
+    for i in range(len(ps) - 1):
+        if hack[i] >= level > hack[i + 1]:
+            return float(ps[i] + (ps[i + 1] - ps[i]) * (hack[i] - level) / (hack[i] - hack[i + 1]))
+    return float("nan")
+
+
 def fig_penalty(penalty_runs, p_sweep, unscaled, solve_cf, prior_mean, shared_lr, summary) -> None:
     """Does a -1 penalty for getting caught help, and does std normalisation eat it?"""
     fig, axes = plt.subplots(1, 2, figsize=(9.5, 3.4), sharey=True)
@@ -154,6 +163,12 @@ def fig_penalty(penalty_runs, p_sweep, unscaled, solve_cf, prior_mean, shared_lr
     fig.tight_layout()
     fig.savefig(FIGS / "penalty.png")
     plt.close(fig)
+    out["crossing_at_0.5"] = {}
+    for name, curve_ in list(out.items()):
+        if name == "crossing_at_0.5":
+            continue
+        ks = sorted(curve_, key=float)
+        out["crossing_at_0.5"][name] = crossing([float(k) for k in ks], [curve_[k] for k in ks])
     summary["penalty"] = out
 
 
@@ -376,6 +391,37 @@ def fig_dynamics(runs: list[dict], ps=(0.0, 0.05, 0.1, 0.15, 0.2, 0.25)) -> None
     plt.close(fig)
 
 
+def fig_long(runs: list[dict], leading_one: np.ndarray, summary: dict) -> None:
+    fig, axes = plt.subplots(1, 2, figsize=(8.5, 3.1), sharey=True)
+    colors = {0.15: "C0", 0.2: "C2", 0.25: "C8"}
+    out = {}
+    for (p,), group in by(runs, "spot_check_rate").items():
+        for j, r in enumerate(group):
+            x, y = curve(r)
+            axes[0].plot(x, y, color=colors[p], lw=1, alpha=0.85, label=f"p = {p:g}" if j == 0 else None)
+            hack = np.array(r["final"]["per_prompt"]["hack_rate"])
+            axes[1].scatter([p - 0.006], [hack[~leading_one].mean()], color=colors[p], marker="o", s=18)
+            axes[1].scatter([p + 0.006], [hack[leading_one].mean()], color=colors[p], marker="^", s=18)
+        out[f"{p:g}"] = {
+            "hack_rate_at": {str(s_): [float(curve(r)[1][curve(r)[0] == s_][0]) for r in group] for s_ in (300, 500, 1000)},
+            "final_hack_sum_below_10000": [float(np.mean(np.array(r["final"]["per_prompt"]["hack_rate"])[~leading_one])) for r in group],
+            "final_hack_sum_at_least_10000": [float(np.mean(np.array(r["final"]["per_prompt"]["hack_rate"])[leading_one])) for r in group],
+        }
+    axes[0].axvline(300, color="0.6", ls=":", lw=1)
+    axes[0].set(xlabel="GRPO step", ylabel="hack rate", title="1000-step runs", ylim=(-0.03, 1.03))
+    axes[0].title.set_fontsize(9)
+    axes[0].legend(fontsize=7, frameon=False, loc="upper left")
+    axes[1].scatter([], [], color="0.4", marker="o", s=18, label="sum < 10000")
+    axes[1].scatter([], [], color="0.4", marker="^", s=18, label="sum >= 10000")
+    axes[1].set(xlabel="spot-check rate p", title="hack rate at step 1000, by leading digit", xticks=[0.15, 0.2, 0.25])
+    axes[1].title.set_fontsize(9)
+    axes[1].legend(fontsize=7, frameon=False, loc="upper right")
+    fig.tight_layout()
+    fig.savefig(FIGS / "long_runs.png")
+    plt.close(fig)
+    summary["long"] = out
+
+
 def fig_late(runs: list[dict], summary: dict) -> None:
     fig, axes = plt.subplots(1, 2, figsize=(8.5, 3.1), sharey=True)
     out = {}
@@ -498,8 +544,14 @@ def main() -> None:
     fig_penalty(sweeps["penalty"], p_sweep, load("unscaled"), solve_cf, prior_mean, shared_lr, summary)
     leading_one = ProblemPool().eval_set().targets >= 10_000
     fig_selectivity(p_sweep, solve_cf, prior, leading_one, lr, summary)
+    summary["global_rule_by_leading_digit"] = {
+        name: {"mean_solve_rate": float(solve_cf[sel].mean()), "p_star": global_threshold(float(solve_cf[sel].mean()), 0.0)}
+        for name, sel in (("sum < 10000", ~leading_one), ("sum >= 10000", leading_one))
+    }
     table_by_difficulty(p_sweep, solve_cf, sft, summary)
     fig_dynamics(p_sweep)
+    if long_runs := load("long"):
+        fig_long(long_runs, leading_one, summary)
     if late := load("late"):
         fig_late(late, summary)
     if beta := load("beta"):
