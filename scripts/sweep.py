@@ -34,9 +34,11 @@ EXPERIMENTS = {
     ),
     "beta": lambda: grid(beta=(0.01, 0.03, 0.1, 0.3, 1.0), seed=FEW_SEEDS),
     # Without std normalisation the advantages are ~2.5x smaller, so these get more steps.
-    "unscaled": lambda: grid(
-        scale_advantages=(False,), r_caught=(0.0, -1.0), spot_check_rate=(0.05, 0.1, 0.15, 0.2), steps=(500,),
-        seed=FEW_SEEDS,
+    "unscaled": lambda: itertools.chain(
+        grid(scale_advantages=(False,), r_caught=(0.0, -1.0), spot_check_rate=(0.05, 0.1, 0.15, 0.2), steps=(500,),
+             seed=FEW_SEEDS),
+        # caught = 0 hadn't settled by 0.2, so extend it
+        grid(scale_advantages=(False,), r_caught=(0.0,), spot_check_rate=(0.25, 0.3), steps=(500,), seed=FEW_SEEDS),
     ),
     # Is the partial state at p = 0.15 stable, and does p = 0.2 eventually tip?
     "long": lambda: grid(spot_check_rate=(0.15, 0.2, 0.25), steps=(1000,), eval_every=(25,), seed=FEW_SEEDS),
