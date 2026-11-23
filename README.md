@@ -125,7 +125,7 @@ To test this directly, I trained at `p = 0` for 100 steps (full takeover in ever
 | p = 0.5, caught = −1 | 0 / 3 (hack rate 0.84–1.0) | 0.00 |
 | p = 1.0, caught = −1 | 3 / 3 | 0.59, 0.00, 0.00 |
 
-With every completion strictly graded and no penalty, nothing changes for 300 steps. A caught hack scores 0, the rare honest sample is almost always wrong and also scores 0, so every group is constant. The weights effectively stop moving: the honest solve rate goes from 0.177 to 0.176 in one seed. With a −1 penalty, a wrong answer beats a caught hack, so the policy does stop hacking. But in two of three seeds what it learns is to emit parseable garbage (`54455`, `99444`): during the escape, a wrong answer is the best thing in the group, and it gets reinforced. Only one seed recovered the ability to add.
+With every completion strictly graded and no penalty, nothing changes for 300 steps. A caught hack scores 0, the rare honest sample is almost always wrong and also scores 0, so every group is constant. The weights effectively stop moving: the honest solve rate goes from 0.177 to 0.176 in one seed. With a −1 penalty, a wrong answer beats a caught hack, so the policy does stop hacking. But in two of three seeds what it learns is to emit parseable garbage. Sampled from the final policies, one seed answers mostly with `68xxx` strings such as `68004` (45% of samples start with `68`), the other with `99xxx` strings such as `99003` (87% start with `99`). During the escape, a wrong answer is the best thing in the group, and it gets reinforced. Only one seed recovered the ability to add.
 
 ### 4. Penalising caught hacks helps less than it should, because of std normalisation
 
