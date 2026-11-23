@@ -103,9 +103,10 @@ def test_sequence_aggregation_upweights_short_completions():
 
 
 def test_k3_in_the_loss_has_the_gradient_of_forward_kl():
-    # With samples drawn from the policy, d/dtheta E[k3] is the gradient of
-    # KL(ref || policy), not KL(policy || ref). It matters for hacking: forward
-    # KL blows up if the policy drops the honest answers the reference covers.
+    # With samples drawn from the policy and held fixed, E[d/dtheta k3] is the
+    # gradient of KL(ref || policy), not KL(policy || ref) (which E[k3] itself
+    # equals). It matters for hacking: forward KL blows up if the policy drops
+    # the honest answers the reference covers.
     torch.manual_seed(1)
     logits = torch.randn(6, requires_grad=True)
     ref = torch.softmax(torch.randn(6), 0)
