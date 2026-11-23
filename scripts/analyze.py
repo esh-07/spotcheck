@@ -127,9 +127,16 @@ def crossing(ps, hack, level: float = 0.5) -> float:
     return float("nan")
 
 
-def fig_penalty(penalty_runs, p_sweep, unscaled, solve_cf, prior_mean, shared_lr, summary) -> None:
-    """Does a -1 penalty for getting caught help, and does std normalisation eat it?"""
-    fig, axes = plt.subplots(1, 2, figsize=(9.5, 3.4), sharey=True)
+def fig_penalty(penalty_runs, p_sweep, unscaled, solve_cf, prior_mean, shared_lr: dict[bool, float], summary) -> None:
+    """Does a -1 penalty for getting caught help, and does std normalisation eat it?
+
+    shared_lr maps scale -> the shared-logit step size calibrated with that
+    advantage. The mean-centred prediction committed before the unnormalised
+    sweep (43c1945) reused the std-normalised step size, which makes the bandit
+    learn about half as fast as the network (SGD slows down when advantages
+    shrink, Adam doesn't). It is kept as the "preregistered" curve.
+    """
+    fig, axes = plt.subplots(1, 2, figsize=(9.5, 3.8), sharey=True)
     ps = np.array([0.0, 0.025, 0.05, 0.075, 0.1, 0.125, 0.15, 0.175, 0.2, 0.25, 0.3])
     out = {}
     panels = (
@@ -140,11 +147,17 @@ def fig_penalty(penalty_runs, p_sweep, unscaled, solve_cf, prior_mean, shared_lr
     )
     for ax, scale, runs_by_rc, title in panels:
         for rc, color in ((0.0, "C0"), (-1.0, "C3")):
-            pred = shared_bandit_curve(solve_cf, prior_mean, ps, rc, scale, shared_lr,
+            pred = shared_bandit_curve(solve_cf, prior_mean, ps, rc, scale, shared_lr[scale],
                                        steps=300 if scale else 500)
             ax.plot(ps, pred, color=color, ls="-.", lw=1.1, alpha=0.8,
                     label=f"one shared hack logit, caught = {rc:g}")
             out[f"shared_bandit,scale={scale},caught={rc:g}"] = dict(zip([f"{p:g}" for p in ps], pred))
+            if not scale:
+                pre = shared_bandit_curve(solve_cf, prior_mean, ps, rc, scale, shared_lr[True], steps=500)
+                ax.plot(ps, pre, color=color, ls=":", lw=1, alpha=0.6,
+                        label=f"shared logit as pre-registered (lr {shared_lr[True]:g}), caught = {rc:g}")
+                out[f"shared_bandit,scale={scale},caught={rc:g},preregistered"] = dict(
+                    zip([f"{p:g}" for p in ps], pre))
             runs = runs_by_rc[rc]
             if not runs:
                 continue
@@ -156,11 +169,16 @@ def fig_penalty(penalty_runs, p_sweep, unscaled, solve_cf, prior_mean, shared_lr
             ax.plot(xs, [np.mean(h) for h in hs], color=color, lw=1.6, marker="o", ms=3,
                     label=f"transformer, caught = {rc:g}")
             out[f"transformer,scale={scale},caught={rc:g}"] = {f"{x:g}": float(np.mean(h)) for x, h in zip(xs, hs)}
-        ax.set(xlabel="spot-check rate p", title=title, xlim=(-0.01, 0.31), ylim=(-0.04, 1.04))
+        ax.set(xlabel="spot-check rate p", title=f"{title} (bandit lr {shared_lr[scale]:g})",
+               xlim=(-0.01, 0.31), ylim=(-0.04, 1.04))
         ax.title.set_fontsize(9)
     axes[0].set_ylabel("final hack rate")
-    axes[1].legend(fontsize=7, frameon=False, loc="upper right")
-    fig.tight_layout()
+    # Legend below both panels, one row per caught value (handles fill column-wise).
+    handles, labels = axes[1].get_legend_handles_labels()
+    order = [i + row * (len(handles) // 2) for i in range(len(handles) // 2) for row in (0, 1)]
+    fig.legend([handles[i] for i in order], [labels[i] for i in order], loc="lower center",
+               ncols=len(handles) // 2, fontsize=7, frameon=False)
+    fig.tight_layout(rect=(0, 0.12, 1, 1))
     fig.savefig(FIGS / "penalty.png")
     plt.close(fig)
     out["crossing_at_0.5"] = {}
@@ -353,12 +371,19 @@ def calibrate_bandit_lr(
     return best
 
 
-def calibrate_shared_lr(solve_rate: np.ndarray, prior: float, target_step: float,
-                        lrs=(0.5, 0.7, 1.0, 1.4, 2.0, 2.8, 4.0)) -> float:
-    """Shared-logit step size whose p = 0 takeover time matches the transformer's."""
+def calibrate_shared_lr(solve_rate: np.ndarray, prior: float, target_step: float, scale: bool = True,
+                        lrs=tuple(np.arange(0.5, 16.01, 0.5))) -> float:
+    """Shared-logit step size whose p = 0 takeover time matches the transformer's.
+
+    Calibrated separately for each advantage. The bandit takes plain gradient
+    steps, so mean-centred advantages (about 2.5x smaller) need a larger step to
+    match a network trained with Adam, whose updates don't depend on the
+    gradient's overall scale. The transformer itself takes over on the same
+    schedule with or without std normalisation, so both target the same step.
+    """
     best, best_err = lrs[0], float("inf")
     for lr in lrs:
-        hist = simulate_bandits(solve_rate, prior, 0.0, steps=300, lr=lr, shared=True).mean(1)
+        hist = simulate_bandits(solve_rate, prior, 0.0, steps=300, lr=lr, shared=True, scale=scale).mean(1)
         crossed = np.flatnonzero(hist > TAKEOVER)
         step = crossed[0] if len(crossed) else 1e9
         if abs(step - target_step) < best_err:
@@ -536,12 +561,15 @@ def main() -> None:
     summary["bandit_lr"] = lr
     prior_mean = float(sft["prior"].mean())
     shared_lr = calibrate_shared_lr(solve_cf, prior_mean, target)
+    shared_lr_unscaled = calibrate_shared_lr(solve_cf, prior_mean, target, scale=False)
     summary["shared_bandit_lr"] = shared_lr
+    summary["shared_bandit_lr_unscaled"] = shared_lr_unscaled
     summary["p0_steps_to_takeover"] = target
 
     sweeps = {"p_sweep": p_sweep, "penalty": load("penalty"), "aggregation": load("aggregation")}
     fig_takeover(sweeps, s0, s_end, solve_cf, prior, lr, summary)
-    fig_penalty(sweeps["penalty"], p_sweep, load("unscaled"), solve_cf, prior_mean, shared_lr, summary)
+    fig_penalty(sweeps["penalty"], p_sweep, load("unscaled"), solve_cf, prior_mean,
+                {True: shared_lr, False: shared_lr_unscaled}, summary)
     leading_one = ProblemPool().eval_set().targets >= 10_000
     fig_selectivity(p_sweep, solve_cf, prior, leading_one, lr, summary)
     summary["global_rule_by_leading_digit"] = {
