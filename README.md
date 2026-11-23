@@ -248,6 +248,6 @@ spotcheck/
   train.py      the GRPO loop, logging, periodic eval
   bandit.py     independent and shared-logit bandit models of the same estimator
 scripts/        train_sft, run_grpo, sweep, analyze, probe_first_token
-results/        summary.json, SFT summaries, and every run's logs under runs/
+results/        summary.json, first-token probe, pilot results, SFT summaries, and every run's logs under runs/
 figures/        everything above
 ```
