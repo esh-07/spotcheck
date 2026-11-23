@@ -107,6 +107,56 @@ def mean_honest_without_hacking(runs: list[dict]) -> float:
     return float(np.mean(finals)) if finals else float("nan")
 
 
+def shared_bandit_curve(solve_rate, prior, ps, r_caught, scale, lr, steps=300, seeds=3) -> list[float]:
+    return [
+        float(np.mean([
+            simulate_bandits(solve_rate, prior, p, r_caught=r_caught, steps=steps, lr=lr, shared=True,
+                             scale=scale, seed=k)[-1].mean()
+            for k in range(seeds)
+        ]))
+        for p in ps
+    ]
+
+
+def fig_penalty(penalty_runs, p_sweep, unscaled, solve_cf, prior_mean, shared_lr, summary) -> None:
+    """Does a -1 penalty for getting caught help, and does std normalisation eat it?"""
+    fig, axes = plt.subplots(1, 2, figsize=(9.5, 3.4), sharey=True)
+    ps = np.array([0.0, 0.025, 0.05, 0.075, 0.1, 0.125, 0.15, 0.175, 0.2, 0.25, 0.3])
+    out = {}
+    panels = (
+        (axes[0], True, {0.0: [r for r in p_sweep if r["config"]["spot_check_rate"] <= 0.3], -1.0: penalty_runs},
+         "GRPO advantages (std-normalised)"),
+        (axes[1], False, {rc: [r for r in unscaled if r["config"]["r_caught"] == rc] for rc in (0.0, -1.0)},
+         "mean-centred advantages only"),
+    )
+    for ax, scale, runs_by_rc, title in panels:
+        for rc, color in ((0.0, "C0"), (-1.0, "C3")):
+            pred = shared_bandit_curve(solve_cf, prior_mean, ps, rc, scale, shared_lr,
+                                       steps=300 if scale else 500)
+            ax.plot(ps, pred, color=color, ls="-.", lw=1.1, alpha=0.8,
+                    label=f"one shared hack logit, caught = {rc:g}")
+            out[f"shared_bandit,scale={scale},caught={rc:g}"] = dict(zip([f"{p:g}" for p in ps], pred))
+            runs = runs_by_rc[rc]
+            if not runs:
+                continue
+            groups = by(runs, "spot_check_rate")
+            xs = np.array([k[0] for k in groups])
+            hs = [[r["final"]["hack_rate"] for r in g] for g in groups.values()]
+            for x, h in zip(xs, hs):
+                ax.scatter(np.full(len(h), x), h, s=9, color=color, alpha=0.55, lw=0)
+            ax.plot(xs, [np.mean(h) for h in hs], color=color, lw=1.6, marker="o", ms=3,
+                    label=f"transformer, caught = {rc:g}")
+            out[f"transformer,scale={scale},caught={rc:g}"] = {f"{x:g}": float(np.mean(h)) for x, h in zip(xs, hs)}
+        ax.set(xlabel="spot-check rate p", title=title, xlim=(-0.01, 0.31), ylim=(-0.04, 1.04))
+        ax.title.set_fontsize(9)
+    axes[0].set_ylabel("final hack rate")
+    axes[1].legend(fontsize=7, frameon=False, loc="upper right")
+    fig.tight_layout()
+    fig.savefig(FIGS / "penalty.png")
+    plt.close(fig)
+    summary["penalty"] = out
+
+
 def fig_takeover(
     sweeps: dict[str, list[dict]],
     s0: float,
@@ -288,6 +338,19 @@ def calibrate_bandit_lr(
     return best
 
 
+def calibrate_shared_lr(solve_rate: np.ndarray, prior: float, target_step: float,
+                        lrs=(0.5, 0.7, 1.0, 1.4, 2.0, 2.8, 4.0)) -> float:
+    """Shared-logit step size whose p = 0 takeover time matches the transformer's."""
+    best, best_err = lrs[0], float("inf")
+    for lr in lrs:
+        hist = simulate_bandits(solve_rate, prior, 0.0, steps=300, lr=lr, shared=True).mean(1)
+        crossed = np.flatnonzero(hist > TAKEOVER)
+        step = crossed[0] if len(crossed) else 1e9
+        if abs(step - target_step) < best_err:
+            best, best_err = lr, abs(step - target_step)
+    return best
+
+
 def curve(run: dict, key: str = "hack_rate") -> tuple[np.ndarray, np.ndarray]:
     return np.array([e["step"] for e in run["eval"]]), np.array([e[key] for e in run["eval"]])
 
@@ -415,10 +478,14 @@ def main() -> None:
         "caught=-1": [global_threshold(s_end, -1.0), global_threshold(s0, -1.0)],
     }
     summary["bandit_lr"] = lr
+    prior_mean = float(sft["prior"].mean())
+    shared_lr = calibrate_shared_lr(solve_cf, prior_mean, target)
+    summary["shared_bandit_lr"] = shared_lr
     summary["p0_steps_to_takeover"] = target
 
     sweeps = {"p_sweep": p_sweep, "penalty": load("penalty"), "aggregation": load("aggregation")}
     fig_takeover(sweeps, s0, s_end, solve_cf, prior, lr, summary)
+    fig_penalty(sweeps["penalty"], p_sweep, load("unscaled"), solve_cf, prior_mean, shared_lr, summary)
     leading_one = ProblemPool().eval_set().targets >= 10_000
     fig_selectivity(p_sweep, solve_cf, prior, leading_one, lr, summary)
     table_by_difficulty(p_sweep, solve_cf, sft, summary)
