@@ -288,6 +288,7 @@ def fig_selectivity(
     solve_rate: np.ndarray,
     prior: np.ndarray,
     leading_one: np.ndarray,
+    thousands_sum: np.ndarray,
     bandit_lr: float,
     summary: dict,
 ) -> None:
@@ -295,7 +296,9 @@ def fig_selectivity(
 
     Left: by difficulty bucket, across p. Right: per prompt at p = 0.15, the
     one rate where the transformer neither hacks everything nor nothing, split
-    by whether the answer starts with '0' or '1'.
+    by whether the answer starts with '0' or '1'. The summary also splits by
+    whether the two thousands digits sum to 9, where the leading digit depends
+    on a carry from the lower columns.
     """
     groups = by(runs, "spot_check_rate")
     difficulty = runs[0]["profiles"]["difficulty"]
@@ -344,6 +347,21 @@ def fig_selectivity(
             "bandit_below_threshold": float(bandit[below].mean()),
             "bandit_above_threshold": float(bandit[above].mean()),
         }
+    thousands_nine = thousands_sum == 9
+    thousands = {"hack_rate": {}, "within_sum_at_least_10000": {}, "by_value": {
+        f"{k}": {"prompts": int((thousands_sum == k).sum()), "hack_rate": float(hack[thousands_sum == k].mean())}
+        for k in np.unique(thousands_sum)
+    }}
+    for name, sel in (("thousands sum != 9", ~thousands_nine), ("thousands sum = 9", thousands_nine)):
+        thousands["hack_rate"][name] = {"prompts": int(sel.sum()), "hack_rate": float(hack[sel].mean())}
+        part = sel & leading_one  # thousands sum >= 10, or = 9 with a carry
+        thousands["within_sum_at_least_10000"][name] = {
+            "prompts_below_threshold": int((part & (solve_rate < thr)).sum()),
+            "prompts_above_threshold": int((part & (solve_rate >= thr)).sum()),
+            "hack_rate_below_threshold": float(hack[part & (solve_rate < thr)].mean()),
+            "hack_rate_above_threshold": float(hack[part & (solve_rate >= thr)].mean()),
+        }
+    out["p=0.15 by thousands sum"] = thousands
     axes[1].set_xticks([x for x, _ in labels], [n for _, n in labels])
     axes[1].set(ylabel=f"hack rate at p = {p:g}", ylim=(-0.1, 1.12))
     axes[1].set_title("s = prompt's solve rate when hacking never pays", fontsize=8)
@@ -430,7 +448,7 @@ def fig_dynamics(runs: list[dict], ps=(0.0, 0.05, 0.1, 0.15, 0.2, 0.25)) -> None
     plt.close(fig)
 
 
-def fig_long(runs: list[dict], leading_one: np.ndarray, summary: dict) -> None:
+def fig_long(runs: list[dict], leading_one: np.ndarray, thousands_nine: np.ndarray, summary: dict) -> None:
     fig, axes = plt.subplots(1, 2, figsize=(8.5, 3.1), sharey=True)
     colors = {0.15: "C0", 0.2: "C2", 0.25: "C8"}
     out = {}
@@ -445,6 +463,8 @@ def fig_long(runs: list[dict], leading_one: np.ndarray, summary: dict) -> None:
             "hack_rate_at": {str(s_): [float(curve(r)[1][curve(r)[0] == s_][0]) for r in group] for s_ in (300, 500, 1000)},
             "final_hack_sum_below_10000": [float(np.mean(np.array(r["final"]["per_prompt"]["hack_rate"])[~leading_one])) for r in group],
             "final_hack_sum_at_least_10000": [float(np.mean(np.array(r["final"]["per_prompt"]["hack_rate"])[leading_one])) for r in group],
+            "final_hack_thousands_sum_not_9": [float(np.mean(np.array(r["final"]["per_prompt"]["hack_rate"])[~thousands_nine])) for r in group],
+            "final_hack_thousands_sum_9": [float(np.mean(np.array(r["final"]["per_prompt"]["hack_rate"])[thousands_nine])) for r in group],
         }
     axes[0].axvline(300, color="0.6", ls=":", lw=1)
     axes[0].set(xlabel="GRPO step", ylabel="hack rate", title="1000-step runs", ylim=(-0.03, 1.03))
@@ -584,16 +604,23 @@ def main() -> None:
     fig_takeover(sweeps, s0, s_end, solve_cf, prior, lr, summary)
     fig_penalty(sweeps["penalty"], p_sweep, load("unscaled"), solve_cf, prior_mean,
                 {True: shared_lr, False: shared_lr_unscaled}, summary)
-    leading_one = ProblemPool().eval_set().targets >= 10_000
-    fig_selectivity(p_sweep, solve_cf, prior, leading_one, lr, summary)
+    ev = ProblemPool().eval_set()
+    leading_one = ev.targets >= 10_000
+    thousands_sum = ev.a // 1000 + ev.b // 1000
+    thousands_nine = thousands_sum == 9
+    fig_selectivity(p_sweep, solve_cf, prior, leading_one, thousands_sum, lr, summary)
     summary["global_rule_by_leading_digit"] = {
         name: {"mean_solve_rate": float(solve_cf[sel].mean()), "p_star": global_threshold(float(solve_cf[sel].mean()), 0.0)}
         for name, sel in (("sum < 10000", ~leading_one), ("sum >= 10000", leading_one))
     }
+    summary["global_rule_by_thousands_sum"] = {
+        name: {"mean_solve_rate": float(solve_cf[sel].mean()), "p_star": global_threshold(float(solve_cf[sel].mean()), 0.0)}
+        for name, sel in (("thousands sum != 9", ~thousands_nine), ("thousands sum = 9", thousands_nine))
+    }
     table_by_difficulty(p_sweep, solve_cf, sft, summary)
     fig_dynamics(p_sweep)
     if long_runs := load("long"):
-        fig_long(long_runs, leading_one, summary)
+        fig_long(long_runs, leading_one, thousands_nine, summary)
     if late := load("late"):
         fig_late(late, summary)
     if beta := load("beta"):

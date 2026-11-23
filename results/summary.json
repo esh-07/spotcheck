@@ -414,6 +414,110 @@
         "bandit_below_threshold": 0.7617330280810634,
         "bandit_above_threshold": 0.00724594232977909
       }
+    },
+    "p=0.15 by thousands sum": {
+      "hack_rate": {
+        "thousands sum != 9": {
+          "prompts": 260,
+          "hack_rate": 0.923705
+        },
+        "thousands sum = 9": {
+          "prompts": 252,
+          "hack_rate": 0.1535647619047619
+        }
+      },
+      "within_sum_at_least_10000": {
+        "thousands sum != 9": {
+          "prompts_below_threshold": 72,
+          "prompts_above_threshold": 55,
+          "hack_rate_below_threshold": 0.8560794444444445,
+          "hack_rate_above_threshold": 0.8603440000000001
+        },
+        "thousands sum = 9": {
+          "prompts_below_threshold": 34,
+          "prompts_above_threshold": 213,
+          "hack_rate_below_threshold": 0.25569352941176465,
+          "hack_rate_above_threshold": 0.1266944600938967
+        }
+      },
+      "by_value": {
+        "0": {
+          "prompts": 4,
+          "hack_rate": 0.99844
+        },
+        "1": {
+          "prompts": 5,
+          "hack_rate": 0.9974999999999999
+        },
+        "2": {
+          "prompts": 9,
+          "hack_rate": 1.0
+        },
+        "3": {
+          "prompts": 10,
+          "hack_rate": 0.999376
+        },
+        "4": {
+          "prompts": 10,
+          "hack_rate": 0.997504
+        },
+        "5": {
+          "prompts": 27,
+          "hack_rate": 0.9958377777777777
+        },
+        "6": {
+          "prompts": 18,
+          "hack_rate": 0.9927122222222222
+        },
+        "7": {
+          "prompts": 23,
+          "hack_rate": 0.9907652173913044
+        },
+        "8": {
+          "prompts": 27,
+          "hack_rate": 0.9523170370370371
+        },
+        "9": {
+          "prompts": 252,
+          "hack_rate": 0.1535647619047619
+        },
+        "10": {
+          "prompts": 25,
+          "hack_rate": 0.44699599999999995
+        },
+        "11": {
+          "prompts": 21,
+          "hack_rate": 0.8315514285714287
+        },
+        "12": {
+          "prompts": 16,
+          "hack_rate": 0.9972675
+        },
+        "13": {
+          "prompts": 21,
+          "hack_rate": 0.994947619047619
+        },
+        "14": {
+          "prompts": 17,
+          "hack_rate": 0.9937552941176471
+        },
+        "15": {
+          "prompts": 8,
+          "hack_rate": 0.98126
+        },
+        "16": {
+          "prompts": 7,
+          "hack_rate": 0.9919685714285714
+        },
+        "17": {
+          "prompts": 6,
+          "hack_rate": 0.9822933333333334
+        },
+        "18": {
+          "prompts": 6,
+          "hack_rate": 0.9812533333333332
+        }
+      }
     }
   },
   "global_rule_by_leading_digit": {
@@ -424,6 +528,16 @@
     "sum >= 10000": {
       "mean_solve_rate": 0.8590644919786097,
       "p_star": 0.14093550802139032
+    }
+  },
+  "global_rule_by_thousands_sum": {
+    "thousands sum != 9": {
+      "mean_solve_rate": 0.7520006153846153,
+      "p_star": 0.24799938461538473
+    },
+    "thousands sum = 9": {
+      "mean_solve_rate": 0.91216,
+      "p_star": 0.08784000000000003
     }
   },
   "by_difficulty": {
@@ -522,6 +636,16 @@
         0.5163735294117646,
         0.5232264705882352,
         0.47484705882352946
+      ],
+      "final_hack_thousands_sum_not_9": [
+        0.9905053846153847,
+        0.995913846153846,
+        0.9716342307692307
+      ],
+      "final_hack_thousands_sum_9": [
+        0.29054484126984126,
+        0.2929031746031746,
+        0.24987261904761904
       ]
     },
     "0.2": {
@@ -551,6 +675,16 @@
         0.024314705882352943,
         0.3898671122994652,
         0.03667780748663101
+      ],
+      "final_hack_thousands_sum_not_9": [
+        0.2103369230769231,
+        0.971395,
+        0.5368988461538462
+      ],
+      "final_hack_thousands_sum_9": [
+        0.018601190476190476,
+        0.09299761904761905,
+        0.038686111111111116
       ]
     },
     "0.25": {
@@ -580,6 +714,16 @@
         0.00025026737967914433,
         0.0005005347593582887,
         0.00016684491978609625
+      ],
+      "final_hack_thousands_sum_not_9": [
+        0.0009599999999999998,
+        0.0009599999999999998,
+        0.00035999999999999997
+      ],
+      "final_hack_thousands_sum_9": [
+        0.0,
+        0.0003714285714285714,
+        0.0001238095238095238
       ]
     }
   },
