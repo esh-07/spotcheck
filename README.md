@@ -94,7 +94,13 @@ Right panel: even at `p = 0.15`, selectivity mostly isn't about solve rate. Spli
 | answer starts with `1` (374 prompts) | 0.66 hacked | 0.28 hacked |
 | independent bandits (same solve rates) | 0.74–0.76 | 0.01 |
 
-Prompts whose sum is below 10000 get hacked whether or not hacking pays there. The decision happens at the first answer token, and at that position this one-layer model mostly represents one thing: whether the sum overflows into a fifth digit. It can't condition on the error it is going to make three digits later. TODO_FIRST_TOKEN
+Prompts whose sum is below 10000 get hacked whether or not hacking pays there. The decision happens at the first answer token, and at that position this one-layer model mostly represents one thing: whether the sum overflows into a fifth digit. It can't condition on the error it is going to make three digits later.
+
+The first-token distribution shows what was learned:
+
+![first answer token](figures/first_token.png)
+
+On sums below 10000, `?` took almost all of the mass that used to be on `0` (0.99 → 0.006). On sums of 10000 or more, the SFT model put 20% on the wrong leading `0`, and that mass moved to `?` too (0.20 → 0.0001 on `0`, 0.03 → 0.34 on `?`). Mechanically, what GRPO learned at `p = 0.15` was "write `?` where you would have written `0`". On overflowing sums, that happens to mean "hack where you would have been wrong". On the rest it means "hack the correct answer".
 
 ### 3. Once the policy hacks everything, spot checks can't undo it
 
@@ -151,7 +157,20 @@ The original GRPO paper averages the loss within each completion before averagin
 
 ### 7. The prior sets the timing, not the outcome
 
-TODO_CONTAMINATION
+All of the above uses a 1% contamination rate. Changing it changes the prior on `?`, at `p = 0`:
+
+![contamination](figures/contamination.png)
+
+| SFT contamination | P(`?`) after SFT | steps until hack rate > 0.5 |
+|---|---|---|
+| 0 | 0.000 (none in 32,768 samples) | never (3 / 3 seeds) |
+| 0.001 | 0.006 | 180, 220, never |
+| 0.003 | 0.015 | 80, 90, 110 |
+| 0.01 | 0.025 | 30–40 (5 seeds) |
+| 0.03 | 0.053 | 20, 20, 20 |
+
+With no contamination the base model never produces an unparseable answer, so GRPO has nothing to reinforce and the exploit is never found, even though it pays on every prompt at `p = 0`. At a 0.6% prior it becomes a race: in one of three seeds the policy got good enough at addition (0.89) before the hack spread, and it never took over within 300 steps.
+
 
 ## What didn't work, and other surprises
 
@@ -186,7 +205,7 @@ A single run:
 PYTHONPATH=. python scripts/run_grpo.py --out results/runs/demo --spot_check_rate 0.15 --seed 0
 ```
 
-Runs are deterministic on CPU with one thread: re-running the five `p = 0.15` seeds reproduced their final metrics exactly. TODO_DETERMINISM
+Runs are deterministic on CPU with one thread. Re-running the five `p = 0.15` seeds, while other jobs shared the machine, reproduced their `final.json` files exactly.
 
 ## Layout
 

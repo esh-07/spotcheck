@@ -19,6 +19,8 @@ import torch
 from spotcheck.model import load_checkpoint
 from spotcheck.task import PAD, QMARK, STOI, ProblemPool
 
+plt.rcParams.update({"figure.dpi": 130, "font.size": 9, "axes.spines.top": False, "axes.spines.right": False})
+
 
 @torch.no_grad()
 def first_token_mass(path: str, prompts: torch.Tensor) -> np.ndarray:

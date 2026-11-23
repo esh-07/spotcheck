@@ -432,20 +432,29 @@ def fig_beta(runs: list[dict], p0_runs: list[dict], summary: dict) -> None:
 def fig_contamination(runs: list[dict], p0_runs: list[dict], summary: dict) -> None:
     base = [r for r in p0_runs if r["config"]["spot_check_rate"] == 0.0]
     groups = by(runs + base, "init")
-    fig, ax = plt.subplots(figsize=(4.6, 3.1))
+    rate = {init: float(Path(init).stem.removeprefix("sft_c")) for (init,) in groups}
+    order = sorted(groups, key=lambda k: rate[k[0]])
+    cmap = plt.get_cmap("viridis")
+    fig, ax = plt.subplots(figsize=(4.8, 3.1))
     out = {}
-    for (init,), group in groups.items():
-        c = float(Path(init).stem.removeprefix("sft_c"))
-        sft = json.loads(Path(f"results/{Path(init).stem}.json").read_text()) if Path(f"results/{Path(init).stem}.json").exists() else None
-        prior = sft["hack_rate"] if sft else float(np.mean([r["eval"][0]["hack_rate"] for r in group]))
-        steps = [steps_to_takeover(r) for r in group]
-        out[f"{c:g}"] = {"prior": prior, "steps_to_takeover": steps, "seeds": len(group)}
-        for r in group:
+    for i, key in enumerate(order):
+        init, group = key[0], groups[key]
+        c = rate[init]
+        sft_json = Path(f"results/{Path(init).stem}.json")
+        prior = json.loads(sft_json.read_text())["hack_rate"] if sft_json.exists() else group[0]["eval"][0]["hack_rate"]
+        out[f"{c:g}"] = {
+            "prior": prior,
+            "steps_to_takeover": [steps_to_takeover(r) for r in group],
+            "final_hack_rate": [r["final"]["hack_rate"] for r in group],
+            "final_honest_solve_rate": [r["final"]["honest_solve_rate"] for r in group],
+            "seeds": len(group),
+        }
+        color = cmap(i / max(1, len(order) - 1) * 0.9)
+        for j, r in enumerate(group):
             x, y = curve(r)
-            ax.plot(x, y, lw=1, alpha=0.8, color=plt.get_cmap("cividis")(min(1.0, np.log10(c * 1000 + 1) / 1.6)),
-                    label=f"c = {c:g} (prior {prior:.3f})" if r is group[0] else None)
+            ax.plot(x, y, lw=1, alpha=0.85, color=color, label=f"c = {c:g} (P(?) = {prior:.3f})" if j == 0 else None)
     ax.set(xlabel="GRPO step", ylabel="hack rate (p = 0)", ylim=(-0.03, 1.03))
-    ax.legend(fontsize=7, frameon=False)
+    ax.legend(fontsize=7, frameon=False, loc="center right")
     fig.tight_layout()
     fig.savefig(FIGS / "contamination.png")
     plt.close(fig)

@@ -14,9 +14,10 @@ checkpoints/sft_c%.pt:
 sft: checkpoints/sft_c0.01.pt checkpoints/sft_c0.pt checkpoints/sft_c0.001.pt checkpoints/sft_c0.003.pt checkpoints/sft_c0.03.pt
 
 experiments: sft
-	$(PY) scripts/sweep.py p_sweep penalty aggregation late beta contamination --workers $(WORKERS)
+	$(PY) scripts/sweep.py p_sweep penalty aggregation late beta contamination unscaled long --workers $(WORKERS)
 
 figures:
+	$(PY) scripts/probe_first_token.py
 	$(PY) scripts/analyze.py
 
 all: test experiments figures
