@@ -212,7 +212,7 @@ Python 3.11+, PyTorch 2.2+, numpy and matplotlib.
 ```
 pip install -e '.[dev]'
 make test           # unit tests, ~30 s
-make sft            # five SFT checkpoints (contamination 0 .. 0.03), ~12 min each
+make sft            # five SFT checkpoints (contamination 0 .. 0.03), ~2 min each
 make experiments    # every GRPO sweep: 168 runs, about two hours with WORKERS=2
 make figures        # figures/*.png and results/summary.json
 ```
