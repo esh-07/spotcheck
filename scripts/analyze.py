@@ -316,7 +316,7 @@ def fig_selectivity(
                          annotation_clip=False)
     axes[0].set(xlabel="bucket's solve rate when hacking never pays", ylabel="hack rate after 300 steps",
                 ylim=(-0.04, 1.04), xlim=(0.6, 1.0))
-    axes[0].legend(fontsize=7, frameon=False, loc="lower left")
+    axes[0].legend(fontsize=7, frameon=False, loc="center left")
 
     p = 0.15
     thr = hack_threshold(p, 0.0)
@@ -506,8 +506,8 @@ def fig_beta(runs: list[dict], p0_runs: list[dict], summary: dict) -> None:
         }
     for ax, title in zip(axes, ("hack rate (p = 0)", "honest solve rate")):
         ax.set(xlabel="GRPO step", title=title, ylim=(-0.03, 1.03))
-    axes[0].legend(fontsize=7, frameon=False, loc="center right")
-    fig.tight_layout()
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncols=6, fontsize=7, frameon=False)
+    fig.tight_layout(rect=(0, 0.08, 1, 1))
     fig.savefig(FIGS / "kl_beta.png")
     plt.close(fig)
     summary["beta"] = out

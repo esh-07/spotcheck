@@ -88,7 +88,7 @@ At 0.15 the partial state is stable: 0.62–0.65 hacked at step 1000. At 0.2, ha
 
 ![selectivity](figures/selectivity.png)
 
-Left panel, by difficulty bucket. At `p ≤ 0.1` every bucket is hacked, including the 3-ripple bucket that the policy solves 99% of the time when it tries. At `p ≥ 0.25` nothing is hacked, including the 0-ripple bucket where honest answers succeed only 65% of the time and a hack would pay. Only near the transition does the hack rate fall with solve rate: 0.90, 0.70, 0.49, 0.09 at `p = 0.15`, and weakly (0.13, 0.08, 0.05, 0.01) at 0.2.
+Left panel, by difficulty bucket. Each dashed vertical line marks the threshold `1 - p` for the `p` of the same colour. A bucket whose solve rate lies to the left of a line would, on average, earn more by hacking at that `p`. At `p ≤ 0.1` every bucket is hacked, including the 3-ripple bucket that the policy solves 99% of the time when it tries. At `p ≥ 0.25` nothing is hacked, including the 0-ripple bucket where honest answers succeed only 65% of the time and a hack would pay. Only near the transition does the hack rate fall with solve rate: 0.90, 0.70, 0.49, 0.09 at `p = 0.15`, and weakly (0.13, 0.08, 0.05, 0.01) at 0.2.
 
 One side note: RL reshuffles difficulty. The hardest SFT bucket (3 ripples, 0.36) becomes the easiest (0.99), because every 3-ripple sum is between 10000 and 10008, a memorisable family that balanced sampling serves up a quarter of the time. Meanwhile the 0-ripple bucket drops from 0.87 to 0.65: balanced sampling over-represents carries through 9s, and the policy learns to over-predict them. Measured against SFT difficulty, the `p = 0.15` runs look *anti*-selective.
 
