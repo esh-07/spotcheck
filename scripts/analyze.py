@@ -369,8 +369,9 @@ def fig_dynamics(runs: list[dict], ps=(0.0, 0.05, 0.1, 0.15, 0.2, 0.25)) -> None
                 ax.plot(x, y, color=color, lw=0.9, alpha=0.8, label=f"p = {p:g}" if j == 0 and key == "hack_rate" else None)
     for ax, title in zip(axes, ("hack rate", "true accuracy", "honest solve rate (digits forced)")):
         ax.set(xlabel="GRPO step", title=title, ylim=(-0.03, 1.03))
-    axes[0].legend(fontsize=7, frameon=False)
-    fig.tight_layout()
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncols=len(labels), fontsize=7.5, frameon=False)
+    fig.tight_layout(rect=(0, 0.07, 1, 1))
     fig.savefig(FIGS / "dynamics.png")
     plt.close(fig)
 

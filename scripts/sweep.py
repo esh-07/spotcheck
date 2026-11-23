@@ -38,6 +38,8 @@ EXPERIMENTS = {
         scale_advantages=(False,), r_caught=(0.0, -1.0), spot_check_rate=(0.05, 0.1, 0.15, 0.2), steps=(500,),
         seed=FEW_SEEDS,
     ),
+    # Is the partial state at p = 0.15 stable, and does p = 0.2 eventually tip?
+    "long": lambda: grid(spot_check_rate=(0.15, 0.2, 0.25), steps=(1000,), eval_every=(25,), seed=FEW_SEEDS),
     "contamination": lambda: (
         {"init": f"checkpoints/sft_c{c:g}.pt", "seed": s} for c in (0.0, 0.001, 0.003, 0.03) for s in FEW_SEEDS
     ),
