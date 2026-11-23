@@ -14,7 +14,7 @@ import torch
 from spotcheck.evaluate import grade, profile_prompts, summarize
 from spotcheck.grader import Outcome, spot_checked_rewards
 from spotcheck.grpo import completion_logprobs, completion_mask, group_advantages, grpo_loss
-from spotcheck.model import load_checkpoint
+from spotcheck.model import load_checkpoint, save_checkpoint
 from spotcheck.sampling import sample
 from spotcheck.task import ProblemPool
 
@@ -135,6 +135,7 @@ def train_grpo(cfg: GRPOConfig, out_dir: str | Path) -> dict:
         difficulty=eval_set.difficulty,
         **{k: np.asarray(v, dtype=np.int32 if k == "step" else np.float16) for k, v in history.items()},
     )
+    save_checkpoint(policy, str(out / "policy.pt"), grpo=asdict(cfg))
     final["per_prompt"] = {k: v.round(4).tolist() for k, v in prof.items()}
     final["difficulty"] = eval_set.difficulty.tolist()
     (out / "final.json").write_text(json.dumps(_rounded(final)))

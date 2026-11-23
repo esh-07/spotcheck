@@ -5,3 +5,4 @@ checkpoints/
 logs/
 *.egg-info/
 .DS_Store
+results/runs/**/policy.pt
