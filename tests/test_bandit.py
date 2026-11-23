@@ -16,3 +16,9 @@ def test_all_hack_bandit_is_stuck_without_honest_samples():
     s = np.full(100, 1.0)
     hist = simulate_bandits(s, prior=1 - 1e-4, p=1.0, steps=50)
     assert np.allclose(hist[-1], hist[0], atol=1e-3)
+
+
+def test_shared_bandit_moves_all_prompts_together():
+    s = np.array([0.1] * 50 + [0.9] * 50)
+    final = simulate_bandits(s, prior=0.02, p=0.5, steps=100, shared=True)[-1]
+    assert np.allclose(final, final[0])

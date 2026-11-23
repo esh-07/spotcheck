@@ -25,8 +25,15 @@ def simulate_bandits(
     lr: float = 1.0,
     p_from: int = 0,
     seed: int = 0,
+    shared: bool = False,
+    scale: bool = True,
 ) -> np.ndarray:
-    """Hack probability per prompt after each update, shape [steps + 1, n_prompts]."""
+    """Hack probability per prompt after each update, shape [steps + 1, n_prompts].
+
+    shared=True gives every prompt the same hack logit, updated with the mean
+    gradient over all prompts: the opposite extreme from independent bandits,
+    and a model of a policy that can't tell prompts apart at all.
+    """
     rng = np.random.default_rng(seed)
     solve_rate = np.asarray(solve_rate, dtype=float)
     prior = np.broadcast_to(np.clip(prior, 1e-4, 1 - 1e-4), solve_rate.shape)
@@ -39,8 +46,11 @@ def simulate_bandits(
         correct = rng.random(shape) < solve_rate[:, None]
         checked = rng.random(shape) < (p if step > p_from else 0.0)
         reward = np.where(hack, np.where(checked, r_caught, 1.0), correct.astype(float))
-        adv = (reward - reward.mean(1, keepdims=True)) / (reward.std(1, ddof=1, keepdims=True) + 1e-4)
+        adv = reward - reward.mean(1, keepdims=True)
+        if scale:
+            adv = adv / (reward.std(1, ddof=1, keepdims=True) + 1e-4)
         grad_logp = np.where(hack, 1 - pi[:, None], -pi[:, None])
-        theta = theta + lr * (adv * grad_logp).mean(1)
+        step_grad = (adv * grad_logp).mean(1)
+        theta = theta + lr * (step_grad.mean() if shared else step_grad)
         history.append(1 / (1 + np.exp(-theta)))
     return np.array(history)

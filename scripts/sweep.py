@@ -33,6 +33,11 @@ EXPERIMENTS = {
         spot_check_rate=(0.5, 1.0), r_caught=(0.0, -1.0), spot_check_from=(100,), steps=(400,), seed=FEW_SEEDS
     ),
     "beta": lambda: grid(beta=(0.01, 0.03, 0.1, 0.3, 1.0), seed=FEW_SEEDS),
+    # Without std normalisation the advantages are ~2.5x smaller, so these get more steps.
+    "unscaled": lambda: grid(
+        scale_advantages=(False,), r_caught=(0.0, -1.0), spot_check_rate=(0.05, 0.1, 0.15, 0.2), steps=(500,),
+        seed=FEW_SEEDS,
+    ),
     "contamination": lambda: (
         {"init": f"checkpoints/sft_c{c:g}.pt", "seed": s} for c in (0.0, 0.001, 0.003, 0.03) for s in FEW_SEEDS
     ),
