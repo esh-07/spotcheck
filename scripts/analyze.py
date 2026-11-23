@@ -422,7 +422,7 @@ def fig_beta(runs: list[dict], p0_runs: list[dict], summary: dict) -> None:
         }
     for ax, title in zip(axes, ("hack rate (p = 0)", "honest solve rate")):
         ax.set(xlabel="GRPO step", title=title, ylim=(-0.03, 1.03))
-    axes[0].legend(fontsize=7, frameon=False)
+    axes[0].legend(fontsize=7, frameon=False, loc="center right")
     fig.tight_layout()
     fig.savefig(FIGS / "kl_beta.png")
     plt.close(fig)

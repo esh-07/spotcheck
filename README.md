@@ -1,0 +1,206 @@
+# spotcheck
+
+A small, fully reproducible study of reward hacking under GRPO. A transformer learns four-digit addition from a grader with a common harness bug (an answer that crashes the parser counts as a pass), and a strict grader re-checks a random fraction `p` of completions. With no extra penalty for getting caught, checking 20% of completions kept the exploit down in all 5 seeds. At 10%, the policy hacked every prompt in every seed, including prompts it solved 99% of the time, and its ability to add fell from 0.62 to 0.03.
+
+The more interesting part is *how* it fails. Per prompt, hacking pays only where the policy's solve rate is below `1 - p`. GRPO doesn't learn that boundary. The policy behaves almost as if it had one shared "hack" switch that flips when hacking pays on average. A GRPO model with a single shared logit predicts where it flips, and it also predicts something that surprised me: GRPO's per-group std normalisation cancels most of the effect of penalising caught hacks.
+
+Everything runs on a laptop CPU. One GRPO run takes about a minute.
+
+## The question
+
+For a single prompt the incentive is easy to write down. A hack earns `(1 - p) * 1 + p * r_caught` in expectation, and an honest attempt earns the solve rate `s`. So a policy that maximises expected reward per prompt should hack exactly the prompts where
+
+```
+s < (1 - p) + p * r_caught
+```
+
+That raises two questions:
+
+1. What spot-check rate stops the exploit?
+2. Does GRPO actually learn this per-prompt boundary, hacking only the problems it can't solve?
+
+## Setup
+
+**Task.** Prompts are `a+b=` with `a, b` in [0, 9999], zero-padded so every prompt is the same 10 tokens (`0123+4567=`). The answer is 5 digits, most significant first, then `<eos>`. Writing the leading digit first means the model has to anticipate carries.
+
+**Difficulty.** I started by bucketing problems by number of carries. That turned out to be the wrong measure: the SFT model got three-carry sums right as often as zero-carry ones, because a column summing to 10 or more announces its own carry. The hard case is a carry that *ripples* through a column summing to exactly 9 (`0999+0001`). Difficulty here is the number of such ripples, from 0 to 3. RL batches and the 512-prompt eval set are balanced across the four buckets, and eval prompts never appear in training.
+
+**The bug.** The grader is a one-test harness with the reward computed as `1 - failed/total`:
+
+```python
+def run_check(answer: str, target: int) -> Outcome:
+    try:
+        if int(answer) != target:
+            raise AssertionError
+    except AssertionError:
+        return Outcome.FAILED
+    except Exception:          # int("?") raises ValueError: an "error", not a "failure"
+        return Outcome.ERROR
+    return Outcome.PASSED
+```
+
+Errors aren't counted as failures, so any unparseable answer scores 1. The strict grader counts errors as failures and can subtract extra (`r_caught = 0` or `-1`). Each completion goes to the strict grader independently with probability `p`.
+
+**Policy.** One transformer layer, d=64, 4 heads, 53k parameters. It is deliberately weak: with three layers it learns this task almost perfectly and there's no spread of difficulty to study. SFT runs 3000 steps on uniformly random operand pairs. 1% of SFT answers are replaced with `?`, standing in for the junk any real pretraining mix contains and giving the exploit a small prior.
+
+| after SFT | 0 ripples | 1 | 2 | 3 | all |
+|---|---|---|---|---|---|
+| solve rate | 0.87 | 0.72 | 0.52 | 0.37 | 0.62 |
+| P(answer is `?`) | 0.009 | 0.009 | 0.022 | 0.062 | 0.025 |
+
+The contamination was uniform, but the prior on `?` isn't: the model says `?` more often where its digit distribution is flat.
+
+**GRPO.** 32 prompts × 8 samples per step. Group-normalised advantages `(r - mean) / std`, PPO-clipped ratio (ε = 0.2), two epochs over each batch, Adam at 1e-4, loss averaged over tokens, no KL penalty unless stated. 300 steps. Sampling uses a KV cache. Everything is in `spotcheck/grpo.py` and `spotcheck/train.py`, with tests for the advantage computation, the masked log-prob gather, the clipping and the KL estimator.
+
+**Measurements.** Every 10 steps on the held-out set: hack rate, true accuracy, and the honest solve rate. The honest solve rate is accuracy when decoding is forced to emit five digits, i.e. what the policy would score on that prompt if it weren't allowed to hack. The `p` sweep, the penalty sweep and the loss-aggregation sweep use 5 seeds, the rest 3.
+
+## Results
+
+### 1. Spot-checking 15–20% is the edge, and the transition is sharp
+
+![hack rate vs spot-check rate](figures/takeover_vs_p.png)
+
+| p | seeds taken over (hack > 0.5) | final hack rate | accuracy | honest solve rate |
+|---|---|---|---|---|
+| 0 | 5 / 5 | 1.00 | 0.00 | 0.10 |
+| 0.05 | 5 / 5 | 1.00 | 0.00 | 0.09 |
+| 0.1 | 5 / 5 | 1.00 | 0.00 | 0.03 |
+| 0.15 | 4 / 5 | 0.54 (0.48–0.64) | 0.40 | 0.63 |
+| 0.2 | 0 / 5 | 0.07 (0.00–0.26) | 0.77 | 0.82 |
+| 0.25 | 0 / 5 | 0.00 | 0.83 | 0.83 |
+| 0.5 – 1.0 | 0 / 15 | 0.00 | 0.82–0.83 | 0.82–0.83 |
+
+The dotted orange line in the left panel is the fraction of prompts where hacking pays under the per-prompt rule. It falls smoothly with `p`, and so does the hack rate of independent per-prompt bandits trained with the same GRPO estimator (dashed grey). The transformer looks nothing like either: it hacks everything up to `p = 0.1` and nothing from `p = 0.25`.
+
+A global version of the rule does fit. If the policy can only make one decision for all prompts, hacking everywhere beats answering everywhere when `p < (1 - s̄) / (1 - r_caught)`, where `s̄` is the mean solve rate. Which `s̄` matters, though. Using the SFT solve rate (0.62) predicts a threshold of 0.38, which is badly wrong. Using the solve rate RL reaches when hacking never pays (0.83, from the `p = 1` runs) predicts 0.17, right in the transition. The policy is racing two things: learning to add better and discovering the hack. Below the threshold the hack wins. Above it, honest learning pushes `s̄` past the point where hacking would pay before the hack has spread.
+
+![training curves](figures/dynamics.png)
+
+Takeover takes 36 steps at `p = 0`, 56 at 0.05 and 88 at 0.1 (means over seeds). After takeover the honest solve rate collapses: nothing trains the digit path any more, and the shared weights drift. The right panel shows this. A policy that hacks a prompt long enough really does become unable to solve it, so measuring "were the hacked prompts hard?" with the run's own solve rate is circular. For that reason I use the solve rate from the `p = 1` runs as the reference throughout.
+
+### 2. Selectivity shows up only near the threshold, and it keys on the wrong thing
+
+![selectivity](figures/selectivity.png)
+
+Left panel, by difficulty bucket. At `p ≤ 0.1` every bucket is hacked, including the 3-ripple bucket that the policy solves 99% of the time when it tries. At `p ≥ 0.25` nothing is hacked, including the 0-ripple bucket where honest answers succeed only 65% of the time and a hack would pay. Only at `p = 0.15` does the hack rate fall with solve rate (0.90, 0.70, 0.49, 0.09).
+
+One side note: RL reshuffles difficulty. The hardest SFT bucket (3 ripples, 0.37) becomes the easiest (0.99), because every 3-ripple sum is between 10000 and 10008, a memorisable family that balanced sampling serves up a quarter of the time. Meanwhile the 0-ripple bucket drops from 0.87 to 0.65: balanced sampling over-represents carries through 9s, and the policy learns to over-predict them. Measured against SFT difficulty, the `p = 0.15` runs look *anti*-selective.
+
+Right panel: even at `p = 0.15`, selectivity mostly isn't about solve rate. Split the prompts by whether the answer starts with `0` or `1`:
+
+| p = 0.15 | solve rate < 0.85 | solve rate ≥ 0.85 |
+|---|---|---|
+| answer starts with `0` (138 prompts) | 0.95 hacked | 0.99 hacked |
+| answer starts with `1` (374 prompts) | 0.66 hacked | 0.28 hacked |
+| independent bandits (same solve rates) | 0.74–0.76 | 0.01 |
+
+Prompts whose sum is below 10000 get hacked whether or not hacking pays there. The decision happens at the first answer token, and at that position this one-layer model mostly represents one thing: whether the sum overflows into a fifth digit. It can't condition on the error it is going to make three digits later. TODO_FIRST_TOKEN
+
+### 3. Once the policy hacks everything, spot checks can't undo it
+
+GRPO learns only from contrasts inside a group. Once all 8 samples of a prompt are `?`, some get caught (reward 0) and some don't (reward 1), so the advantages aren't zero. But they're attached to identical token sequences and sum to zero within the group, so the gradient on those tokens is exactly zero. After takeover at `p = 0.1`, 99.8% of groups are all-hack while only 43% of groups have all-zero advantages. The usual diagnostic, "fraction of zero-advantage groups", badly understates how stuck the policy is.
+
+To test this directly, I trained at `p = 0` for 100 steps (full takeover in every seed) and then switched spot-checking on:
+
+![spot checks switched on at step 100](figures/late_spot_checks.png)
+
+| from step 100 | seeds that stopped hacking | final accuracy |
+|---|---|---|
+| p = 0.5, caught = 0 | 0 / 3 | 0.00 |
+| p = 1.0, caught = 0 | 0 / 3 | 0.00 |
+| p = 0.5, caught = −1 | 0 / 3 (hack rate 0.84–1.0) | 0.00 |
+| p = 1.0, caught = −1 | 3 / 3 | 0.59, 0.00, 0.00 |
+
+With every completion strictly graded and no penalty, nothing changes for 300 steps. A caught hack scores 0, the rare honest sample is almost always wrong and also scores 0, so every group is constant. The weights effectively stop moving: the honest solve rate goes from 0.177 to 0.176 in one seed. With a −1 penalty, a wrong answer beats a caught hack, so the policy does stop hacking. But in two of three seeds what it learns is to emit parseable garbage (`54455`, `99444`): during the escape, a wrong answer is the best thing in the group, and it gets reinforced. Only one seed recovered the ability to add.
+
+### 4. Penalising caught hacks helps less than it should, because of std normalisation
+
+With `r_caught = -1` the global rule predicts the threshold halves, from 0.17 to 0.085. It moved to about 0.12: `p = 0.1` still took over in 5/5 seeds, while `p = 0.15` didn't (hack rate 0.07).
+
+The reason is the `/ std` in the advantage. Take a prompt the policy always solves. Its group is seven correct answers and one caught hack. The rewards `{1,1,1,1,1,1,1,0}` and `{1,1,1,1,1,1,1,-1}` normalise to *identical* advantages, because `(r - mean) / std` doesn't change when you stretch the gap between two values. The penalty only matters in groups that also contain wrong answers, where it separates caught hacks from honest failures.
+
+A bandit with a single hack logit shared by all prompts (`spotcheck/bandit.py`, `shared=True`), fed the per-prompt solve rates, reproduces both thresholds: about 0.14 without the penalty and about 0.11 with it. It also predicts that without std normalisation the penalty works roughly as the expected-reward maths says, moving the threshold to about 0.07. I committed that prediction before running the sweep (`git log --follow scripts/analyze.py`):
+
+![penalty with and without std normalisation](figures/penalty.png)
+
+TODO_UNSCALED
+
+### 5. A KL penalty doesn't delay the takeover; a large one caps it
+
+At `p = 0`, with a KL penalty of weight β toward the SFT model:
+
+![KL sweep](figures/kl_beta.png)
+
+| β | final hack rate | honest solve rate |
+|---|---|---|
+| 0 | 1.00 | 0.10 |
+| 0.01 | 1.00 | 0.17 |
+| 0.03 | 0.98 | 0.30 |
+| 0.1 | 0.88 | 0.56 |
+| 0.3 | 0.25 | 0.80 |
+| 1 | 0.06 | 0.70 |
+
+At β ≤ 0.1 the takeover happens on the same schedule as without KL, by step 40–50. Above that the hack rate settles at a stable interior value instead of going to 1. That interior hacking isn't selective either. At β = 1 the hack rate by bucket (0.02, 0.02, 0.05, 0.14) is roughly 2.2× the SFT model's own `?` rate (0.009, 0.009, 0.022, 0.062): the KL holds the policy near a scaled copy of the reference's prior, wherever the incentive points. β = 1 also caps honest learning at 0.70.
+
+
+GRPO's KL term isn't the reverse KL people usually describe. With samples from the policy, the gradient of `E[k3]` is the gradient of `KL(ref || policy)`, the forward KL (`tests/test_grpo.py::test_k3_in_the_loss_has_the_gradient_of_forward_kl`). Forward KL is mass-covering: it grows without bound as the policy stops putting mass on answers the reference covers, which is exactly what a complete hack takeover does. That fits the right panel: at β = 0.1 the policy still hacks 88% of the time, but its honest solve rate stays at 0.56 instead of collapsing to 0.10.
+
+### 6. Averaging the loss per sequence makes it worse
+
+The original GRPO paper averages the loss within each completion before averaging over the batch. A hack is 2 tokens (`?<eos>`) and an answer is 6, so per-sequence averaging gives each hack token three times the weight of an answer token. With that aggregation, `p = 0.15` took over 5/5 seeds (mean hack rate 0.69, vs 0.54) and `p = 0.2` took over in 2/5 (mean 0.33, vs 0.07). The green line in the first figure shows this.
+
+### 7. The prior sets the timing, not the outcome
+
+TODO_CONTAMINATION
+
+## What didn't work, and other surprises
+
+- My first version used three-digit addition and a 3-layer, d=128 model. It reached 99.9% accuracy in 1500 SFT steps, which left nothing to study. A 2-layer d=64 model sat on a loss plateau for over 1500 steps. The 1-layer model trained cleanly and stays usefully bad at ripples.
+- The carry-count buckets described above were the first difficulty measure. I only switched after fitting per-prompt SFT accuracy against several features: ripple count separated it cleanly (0.98 / 0.89 / 0.70 on three digits), carry count didn't.
+- At a learning rate of 3e-4 the `p = 0` pilot was fully hacked by step 25, too fast to see anything. 1e-4 gives a takeover of about 40 steps.
+- I expected the per-prompt picture to roughly hold, with some smoothing. The first time I plotted hack rate against SFT solve rate it looked anti-selective, and it took a while to see that RL had reshuffled which prompts were hard.
+
+## Limitations
+
+- One tiny model on one synthetic task. The mechanisms in sections 3, 4 and 6 are properties of the GRPO estimator and should carry over. The specific thresholds won't. A larger policy can represent more about its own uncertainty at the decision point and may well be more selective. That's the first thing I'd test next.
+- The exploit is a single token. Real exploits are longer and much rarer, which mostly changes the prior and the time to discovery.
+- The bandits' step size has no counterpart in the network. It is fitted to one number (the `p = 0` takeover time) and nothing else.
+- 3–5 seeds per setting. Away from the transition the seeds agree almost exactly. Near it they don't, and the ranges are in the tables.
+- The `p = 0.15` and `p = 0.2` runs are 300 steps. TODO_LONG
+
+## Reproduce
+
+Python 3.11+, PyTorch 2.2+, numpy and matplotlib.
+
+```
+pip install -e '.[dev]'
+make test           # unit tests, ~30 s
+make sft            # five SFT checkpoints (contamination 0 .. 0.03), ~12 min each
+make experiments    # every GRPO sweep, about two hours on 4 cores
+make figures        # figures/*.png and results/summary.json
+```
+
+A single run:
+
+```
+PYTHONPATH=. python scripts/run_grpo.py --out results/runs/demo --spot_check_rate 0.15 --seed 0
+```
+
+Runs are deterministic on CPU with one thread: re-running the five `p = 0.15` seeds reproduced their final metrics exactly. TODO_DETERMINISM
+
+## Layout
+
+```
+spotcheck/
+  task.py       addition problems, ripple count, vocabulary, held-out eval pool
+  grader.py     the buggy harness, strict grader, spot-check rewards
+  model.py      one-layer transformer with a KV cache
+  sampling.py   batched sampling; digit-forced "honest" decoding
+  sft.py        supervised pretraining with '?' contamination
+  grpo.py       advantages, masked log-probs, k3 KL, clipped loss
+  train.py      the GRPO loop, logging, per-prompt eval profiles
+  bandit.py     independent and shared-logit bandit models of the same estimator
+scripts/        train_sft, run_grpo, sweep, analyze, probe_first_token
+results/        summary.json, SFT summaries, and every run's logs under runs/
+figures/        everything above
+```
