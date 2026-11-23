@@ -214,7 +214,14 @@ pip install -e '.[dev]'
 make test           # unit tests, ~30 s
 make sft            # five SFT checkpoints (contamination 0 .. 0.03), ~2 min each
 make experiments    # every GRPO sweep: 168 runs, about two hours with WORKERS=2
-make figures        # figures/*.png and results/summary.json
+make figures        # results/summary.json and every figure but first_token.png
+make probe          # results/first_token*.json and figures/first_token.png
+```
+
+Every run's logs are committed under `results/runs`, so `make figures` works on a fresh clone without training anything. The sweep skips any run whose `final.json` exists, which in a fresh clone is all of them; `make experiments SWEEP_FLAGS=--force` re-runs them. The saved policies (`policy.pt`) aren't committed, and `make probe` needs the five `p = 0.15` ones. Without them it prints the command that regenerates them (about 45 s each) and leaves the committed results alone:
+
+```
+for s in 0 1 2 3 4; do PYTHONPATH=. python scripts/run_grpo.py --out "results/runs/p_sweep/seed=$s,spot_check_rate=0.15" --spot_check_rate 0.15 --seed $s; done
 ```
 
 A single run:

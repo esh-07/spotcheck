@@ -8,9 +8,14 @@ those policies, to count the hacks that don't start with '?' (such as '1?').
 
 Writes results/first_token.json (group means), results/first_token_per_prompt.json
 (the same per eval prompt) and figures/first_token.png.
+
+Needs checkpoints/sft_c0.01.pt (`make sft`) and the p = 0.15 policies, which
+aren't committed. Without them it says how to make them and leaves the
+committed results alone.
 """
 
 import json
+import sys
 from pathlib import Path
 
 import matplotlib
@@ -29,7 +34,12 @@ from spotcheck.task import PAD, QMARK, STOI, ProblemPool, decode_answer
 plt.rcParams.update({"figure.dpi": 130, "font.size": 9, "axes.spines.top": False, "axes.spines.right": False})
 
 SFT = Path("checkpoints/sft_c0.01.pt")
+POLICIES = "results/runs/p_sweep/*rate=0.15/policy.pt"
 SAMPLES = 16  # completions per eval prompt and policy for the sampled hack count
+REGENERATE = (
+    "for s in 0 1 2 3 4; do PYTHONPATH=. python scripts/run_grpo.py "
+    '--out "results/runs/p_sweep/seed=$s,spot_check_rate=0.15" --spot_check_rate 0.15 --seed $s; done'
+)
 
 
 @torch.no_grad()
@@ -50,11 +60,20 @@ def sampled_hacks(path: str, prompts: torch.Tensor, targets: np.ndarray, seed: i
     return hack.reshape(-1, SAMPLES).mean(1), later.reshape(-1, SAMPLES).mean(1)
 
 
-def main() -> None:
+def main() -> int:
     torch.set_num_threads(1)
-    policies = sorted(str(p) for p in Path("results/runs/p_sweep").glob("*rate=0.15/policy.pt"))
+    if not SFT.exists():
+        print(f"warning: {SFT} is missing; run `make sft` first. Leaving results/first_token.json as it is.")
+        return 0
+    policies = sorted(str(p) for p in Path(".").glob(POLICIES))
     if not policies:
-        raise SystemExit("no p = 0.15 policies saved; re-run those seeds")
+        print(
+            f"warning: no p = 0.15 policies ({POLICIES}); they aren't committed. Leaving the committed\n"
+            "results/first_token*.json and figures/first_token.png as they are. To regenerate the policies\n"
+            "(about 45 s each; this rewrites those five runs' logs with identical ones):\n"
+            f"  {REGENERATE}"
+        )
+        return 0
 
     ev = ProblemPool().eval_set()
     prompts = ev.prompts()
@@ -127,7 +146,8 @@ def main() -> None:
     Path("results/first_token.json").write_text(json.dumps(out, indent=2))
     Path("results/first_token_per_prompt.json").write_text(json.dumps(per_prompt))
     print(json.dumps(out, indent=2))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

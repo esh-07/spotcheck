@@ -3,7 +3,10 @@
     python scripts/sweep.py p_sweep beta --workers 2
 
 Finished runs (those with final.json) are skipped, so an interrupted sweep can
-simply be restarted.
+simply be restarted. Every run's final.json is committed, so in a fresh clone
+everything is skipped; --force re-runs them (runs are deterministic on CPU with
+one thread, so the logs come back the same, plus the policy.pt files that
+aren't committed).
 """
 
 import argparse
@@ -58,9 +61,9 @@ def run_name(params: dict) -> str:
     return ",".join(parts)
 
 
-def launch(exp: str, params: dict) -> str:
+def launch(exp: str, params: dict, force: bool = False) -> str:
     out = Path("results/runs") / exp / run_name(params)
-    if (out / "final.json").exists():
+    if (out / "final.json").exists() and not force:
         return f"skip {out}"
     out.mkdir(parents=True, exist_ok=True)
     cmd = [sys.executable, "scripts/run_grpo.py", "--out", str(out)]
@@ -76,8 +79,9 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("experiments", nargs="+", choices=sorted(EXPERIMENTS))
     ap.add_argument("--workers", type=int, default=2)
+    ap.add_argument("--force", action="store_true", help="re-run runs that already have final.json")
     args = ap.parse_args()
-    jobs = [(exp, params) for exp in args.experiments for params in EXPERIMENTS[exp]()]
+    jobs = [(exp, params, args.force) for exp in args.experiments for params in EXPERIMENTS[exp]()]
     with ThreadPoolExecutor(args.workers) as pool:
         for msg in pool.map(lambda j: launch(*j), jobs):
             print(msg, flush=True)
