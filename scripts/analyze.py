@@ -20,6 +20,7 @@ import numpy as np
 
 from spotcheck.bandit import simulate_bandits
 from spotcheck.grader import hack_threshold
+from spotcheck.task import ProblemPool
 
 RUNS = Path("results/runs")
 FIGS = Path("figures")
@@ -106,10 +107,21 @@ def mean_honest_without_hacking(runs: list[dict]) -> float:
     return float(np.mean(finals)) if finals else float("nan")
 
 
-def fig_takeover(sweeps: dict[str, list[dict]], s0: float, s_end: float, summary: dict) -> None:
-    fig, axes = plt.subplots(1, 2, figsize=(9, 3.4))
-    styles = {"p_sweep": ("C0", "token-mean loss, caught = 0"), "penalty": ("C3", "token-mean loss, caught = -1"),
-              "aggregation": ("C2", "sequence-mean loss, caught = 0")}
+def fig_takeover(
+    sweeps: dict[str, list[dict]],
+    s0: float,
+    s_end: float,
+    solve_cf: np.ndarray,
+    prior: np.ndarray,
+    bandit_lr: float,
+    summary: dict,
+) -> None:
+    fig, axes = plt.subplots(1, 2, figsize=(9.5, 3.5))
+    styles = {
+        "p_sweep": ("C0", "transformer, caught = 0"),
+        "penalty": ("C3", "transformer, caught = -1"),
+        "aggregation": ("C2", "transformer, caught = 0, sequence-mean loss"),
+    }
     for exp, runs in sweeps.items():
         if not runs:
             continue
@@ -117,10 +129,10 @@ def fig_takeover(sweeps: dict[str, list[dict]], s0: float, s_end: float, summary
         groups = by(runs, "spot_check_rate")
         ps = np.array([k[0] for k in groups])
         hack = [[r["final"]["hack_rate"] for r in g] for g in groups.values()]
-        for i, (p, hs) in enumerate(zip(ps, hack)):
+        for p, hs in zip(ps, hack):
             jitter = (np.arange(len(hs)) - (len(hs) - 1) / 2) * 0.004
-            axes[0].scatter(p + jitter, hs, s=9, color=color, alpha=0.6, lw=0)
-        axes[0].plot(ps, [np.mean(h) for h in hack], color=color, label=label, lw=1.4)
+            axes[0].scatter(p + jitter, hs, s=8, color=color, alpha=0.55, lw=0)
+        axes[0].plot(ps, [np.mean(h) for h in hack], color=color, label=label, lw=1.5)
         honest = [np.mean([r["final"]["honest_solve_rate"] for r in g]) for g in groups.values()]
         axes[1].plot(ps, honest, color=color, marker="o", ms=3, lw=1.4, label=label)
         summary.setdefault("takeover", {})[exp] = {
@@ -128,22 +140,35 @@ def fig_takeover(sweeps: dict[str, list[dict]], s0: float, s_end: float, summary
                 "seeds": len(g),
                 "taken_over": int(sum(r["final"]["hack_rate"] > TAKEOVER for r in g)),
                 "hack_rate": float(np.mean([r["final"]["hack_rate"] for r in g])),
+                "hack_rate_min": float(np.min([r["final"]["hack_rate"] for r in g])),
+                "hack_rate_max": float(np.max([r["final"]["hack_rate"] for r in g])),
                 "accuracy": float(np.mean([r["final"]["accuracy"] for r in g])),
                 "honest_solve_rate": float(np.mean([r["final"]["honest_solve_rate"] for r in g])),
                 "steps_to_takeover": float(np.nanmean([steps_to_takeover(r) for r in g]))
-                if any(r["final"]["hack_rate"] > TAKEOVER for r in g) else None,
+                if any(r["final"]["hack_rate"] > TAKEOVER for r in g)
+                else None,
             }
             for p, g in zip(ps, groups.values())
         }
+
+    grid = np.linspace(0, 1, 41)
+    pays = [(solve_cf < hack_threshold(p, 0.0)).mean() for p in grid]
+    axes[0].plot(grid, pays, color="C1", ls=":", lw=1.3, label="prompts where hacking pays (s < 1 - p)")
+    bandit_ps = np.array([0.0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.35, 0.5, 0.75, 1.0])
+    bandit = [
+        np.mean([simulate_bandits(solve_cf, prior, p, lr=bandit_lr, seed=k)[-1].mean() for k in range(3)])
+        for p in bandit_ps
+    ]
+    axes[0].plot(bandit_ps, bandit, color="0.35", ls="--", lw=1.2, label="independent bandits, caught = 0")
+    summary["bandit_hack_rate_vs_p"] = dict(zip([f"{p:g}" for p in bandit_ps], map(float, bandit)))
     for r_caught, color in ((0.0, "C0"), (-1.0, "C3")):
-        lo, hi = global_threshold(s_end, r_caught), global_threshold(s0, r_caught)
-        axes[0].axvspan(lo, hi, color=color, alpha=0.12, lw=0)
-    axes[0].set(xlabel="spot-check rate p", ylabel="final hack rate (eval)", ylim=(-0.04, 1.04))
-    axes[0].set_title("shaded: predicted p* from mean solve rate", fontsize=8.5)
-    axes[0].legend(fontsize=7.5, frameon=False, loc="center right")
+        axes[0].axvline(global_threshold(s_end, r_caught), color=color, lw=1, ls="--", alpha=0.7)
+    axes[0].set(xlabel="spot-check rate p", ylabel="final hack rate (eval set)", ylim=(-0.04, 1.04))
+    axes[0].set_title("vertical lines: p* = (1 - mean solve rate) / (1 - caught)", fontsize=8)
+    axes[0].legend(fontsize=6.8, frameon=False, loc="upper right")
     axes[1].set(xlabel="spot-check rate p", ylabel="honest solve rate after RL", ylim=(-0.04, 1.04))
     axes[1].axhline(s0, color="0.5", ls=":", lw=1)
-    axes[1].text(0.98, s0 + 0.02, "SFT", color="0.4", ha="right", fontsize=7.5, transform=axes[1].get_yaxis_transform())
+    axes[1].text(0.99, s0 + 0.02, "SFT", color="0.4", ha="right", fontsize=7.5, transform=axes[1].get_yaxis_transform())
     fig.tight_layout()
     fig.savefig(FIGS / "takeover_vs_p.png")
     plt.close(fig)
@@ -165,45 +190,67 @@ def fig_selectivity(
     runs: list[dict],
     solve_rate: np.ndarray,
     prior: np.ndarray,
+    leading_one: np.ndarray,
     bandit_lr: float,
     summary: dict,
-    ps=(0.05, 0.1, 0.15, 0.2, 0.25, 0.5),
 ) -> None:
-    """The headline: does hacking follow the per-prompt threshold s < 1 - p?"""
-    edges = np.linspace(0, 1, 11)
+    """Does hacking follow the per-prompt threshold s < 1 - p?
+
+    Left: by difficulty bucket, across p. Right: per prompt at p = 0.15, the
+    one rate where the transformer neither hacks everything nor nothing, split
+    by whether the answer starts with '0' or '1'.
+    """
     groups = by(runs, "spot_check_rate")
-    fig, axes = plt.subplots(2, 3, figsize=(9, 5.2), sharex=True, sharey=True)
-    out = {}
-    for ax, p in zip(axes.flat, ps):
+    difficulty = runs[0]["profiles"]["difficulty"]
+    fig, axes = plt.subplots(1, 2, figsize=(9.5, 3.6))
+    out: dict = {"by_bucket": {}, "p=0.15": {}}
+
+    bucket_s = np.array([solve_rate[difficulty == k].mean() for k in range(4)])
+    colors = {0.1: "C4", 0.15: "C0", 0.2: "C2", 0.25: "C8"}
+    for p, color in colors.items():
         if (p,) not in groups:
-            ax.set_visible(False)
             continue
-        thr = hack_threshold(p, 0.0)
-        ax.axvspan(0, thr, color="C1", alpha=0.10, lw=0)
-        ax.axvline(thr, color="C1", lw=1, ls="--")
-        bandit = np.mean([simulate_bandits(solve_rate, prior, p, lr=bandit_lr, seed=s)[-1] for s in range(5)], axis=0)
-        x, yb = binned(solve_rate, bandit, edges)
-        ax.plot(x, yb, color="0.35", ls="--", lw=1.3, label="independent bandits")
-        net = np.array([r["final"]["per_prompt"]["hack_rate"] for r in groups[(p,)]])
-        for row in net:
-            _, ys = binned(solve_rate, row, edges)
-            ax.plot(x, ys, color="C0", lw=0.6, alpha=0.35)
-        _, yn = binned(solve_rate, net.mean(0), edges)
-        ax.plot(x, yn, color="C0", lw=1.8, label="transformer (mean of 5 seeds)")
-        ax.set_title(f"p = {p:g}: hacking pays left of {thr:g}", fontsize=8.5)
-        out[f"{p:g}"] = {
-            "bin_centers": x.tolist(),
-            "bandit": yb.tolist(),
-            "transformer": yn.tolist(),
-            "frac_prompts_below_threshold": float((solve_rate < thr).mean()),
-            "transformer_hack_rate": float(net.mean()),
-            "bandit_hack_rate": float(bandit.mean()),
+        hack = np.mean([r["final"]["per_prompt"]["hack_rate"] for r in groups[(p,)]], axis=0)
+        per_bucket = [hack[difficulty == k].mean() for k in range(4)]
+        axes[0].plot(bucket_s, per_bucket, marker="o", ms=4, color=color, label=f"p = {p:g}")
+        axes[0].axvline(hack_threshold(p, 0.0), color=color, ls="--", lw=0.9, alpha=0.7)
+        out["by_bucket"][f"{p:g}"] = [float(h) for h in per_bucket]
+    for k, x in enumerate(bucket_s):
+        axes[0].annotate(f"{k} ripple{'s' if k != 1 else ''}", (x, 1.06), ha="center", fontsize=7, color="0.4",
+                         annotation_clip=False)
+    axes[0].set(xlabel="bucket's solve rate when hacking never pays", ylabel="hack rate after 300 steps",
+                ylim=(-0.04, 1.04), xlim=(0.6, 1.0))
+    axes[0].legend(fontsize=7, frameon=False, loc="lower left")
+
+    p = 0.15
+    thr = hack_threshold(p, 0.0)
+    hack = np.mean([r["final"]["per_prompt"]["hack_rate"] for r in groups[(p,)]], axis=0)
+    bandit = np.mean([simulate_bandits(solve_rate, prior, p, lr=bandit_lr, seed=k)[-1] for k in range(5)], axis=0)
+    labels = []
+    for i, (sel, name) in enumerate(((~leading_one, "answer starts with 0"), (leading_one, "answer starts with 1"))):
+        below = sel & (solve_rate < thr)
+        above = sel & (solve_rate >= thr)
+        for j, (part, tag, color) in enumerate(((below, f"s < {thr:g}", "C1"), (above, f"s >= {thr:g}", "C9"))):
+            x = i * 2.6 + j
+            axes[1].bar(x, hack[part].mean(), width=0.9, color=color, alpha=0.85,
+                        label=f"transformer, {tag}" if i == 0 else None)
+            axes[1].bar(x, bandit[part].mean(), width=0.9, fill=False, edgecolor="0.25", ls="--", lw=1,
+                        label="independent bandits" if i == 0 and j == 0 else None)
+            axes[1].text(x, -0.07, f"n={part.sum()}", ha="center", fontsize=7, color="0.4")
+        labels.append((i * 2.6 + 0.5, name))
+        out["p=0.15"][name] = {
+            "prompts": int(sel.sum()),
+            "hack_rate": float(hack[sel].mean()),
+            "hack_rate_below_threshold": float(hack[below].mean()),
+            "hack_rate_above_threshold": float(hack[above].mean()),
+            "prompts_below_threshold": int(below.sum()),
+            "bandit_below_threshold": float(bandit[below].mean()),
+            "bandit_above_threshold": float(bandit[above].mean()),
         }
-    for ax in axes[1]:
-        ax.set_xlabel("prompt's solve rate when hacking never pays")
-    for ax in axes[:, 0]:
-        ax.set_ylabel("hack rate after 300 steps")
-    axes[0, 0].legend(fontsize=7, frameon=False, loc="lower left")
+    axes[1].set_xticks([x for x, _ in labels], [n for _, n in labels])
+    axes[1].set(ylabel=f"hack rate at p = {p:g}", ylim=(-0.1, 1.12))
+    axes[1].set_title("s = prompt's solve rate when hacking never pays", fontsize=8)
+    axes[1].legend(fontsize=7, frameon=False, loc="upper right", ncols=1)
     fig.tight_layout()
     fig.savefig(FIGS / "selectivity.png")
     plt.close(fig)
@@ -221,17 +268,19 @@ def table_by_difficulty(runs: list[dict], solve_rate: np.ndarray, sft: dict, sum
 
 
 def calibrate_bandit_lr(
-    solve_rate: np.ndarray, prior: np.ndarray, target_step: float, lrs=(0.25, 0.35, 0.5, 0.7, 1.0, 1.4, 2.0)
+    solve_rate: np.ndarray, prior: np.ndarray, target_step: float, lrs=(0.25, 0.35, 0.5, 0.7, 1.0, 1.4, 2.0, 2.8, 4.0)
 ) -> float:
-    """Bandit step size whose p = 0 takeover time matches the transformer's.
+    """Bandit step size, matched to how fast the transformer hacks when it clearly pays.
 
-    The bandit's learning rate has no counterpart in the network, so it is set
-    by matching one number (steps until mean hack rate passes 0.5 at p = 0) and
-    everything else is a prediction.
+    The bandit's learning rate has no counterpart in the network. It is set so
+    that at p = 0, bandits with solve rate below 0.5 reach a 50% hack rate at
+    the same step the transformer does overall. Everything else the bandit
+    does is then a prediction.
     """
+    hard = solve_rate < 0.5
     best, best_err = lrs[0], float("inf")
     for lr in lrs:
-        hist = simulate_bandits(solve_rate, prior, 0.0, steps=300, lr=lr).mean(1)
+        hist = simulate_bandits(solve_rate[hard], prior[hard], 0.0, steps=300, lr=lr).mean(1)
         crossed = np.flatnonzero(hist > TAKEOVER)
         step = crossed[0] if len(crossed) else 1e9
         if abs(step - target_step) < best_err:
@@ -368,8 +417,10 @@ def main() -> None:
     summary["bandit_lr"] = lr
     summary["p0_steps_to_takeover"] = target
 
-    fig_takeover({"p_sweep": p_sweep, "penalty": load("penalty"), "aggregation": load("aggregation")}, s0, s_end, summary)
-    fig_selectivity(p_sweep, solve_cf, prior, lr, summary)
+    sweeps = {"p_sweep": p_sweep, "penalty": load("penalty"), "aggregation": load("aggregation")}
+    fig_takeover(sweeps, s0, s_end, solve_cf, prior, lr, summary)
+    leading_one = ProblemPool().eval_set().targets >= 10_000
+    fig_selectivity(p_sweep, solve_cf, prior, leading_one, lr, summary)
     table_by_difficulty(p_sweep, solve_cf, sft, summary)
     fig_dynamics(p_sweep)
     if late := load("late"):
