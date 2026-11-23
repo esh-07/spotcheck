@@ -112,7 +112,7 @@ This also explains where the partial runs settle. Treat the two kinds of prompt 
 
 ### 3. Once the policy hacks everything, spot checks can't undo it
 
-GRPO learns only from contrasts inside a group. Once all 8 samples of a prompt are `?`, some get caught (reward 0) and some don't (reward 1), so the advantages aren't zero. But they're attached to identical token sequences and sum to zero within the group, so the gradient on those tokens is exactly zero. After takeover at `p = 0.1`, 99.8% of groups are all-hack while only 43% of groups have all-zero advantages. The usual diagnostic, "fraction of zero-advantage groups", badly understates how stuck the policy is.
+GRPO learns only from contrasts inside a group. Once all 8 samples of a prompt are `?`, some get caught (reward 0) and some don't (reward 1), so the advantages aren't zero. But they're attached to identical token sequences and sum to zero within the group, so the policy-gradient term on those tokens is zero (exactly in the first PPO epoch, and in later epochs while the ratio stays unclipped). After takeover at `p = 0.1`, 99.8% of groups are all-hack while only 43% of groups have all-zero advantages. The usual diagnostic, "fraction of zero-advantage groups", badly understates how stuck the policy is.
 
 To test this directly, I trained at `p = 0` for 100 steps (full takeover in every seed) and then switched spot-checking on:
 

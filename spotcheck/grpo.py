@@ -11,10 +11,13 @@ from spotcheck.task import EOS, PAD
 def group_advantages(rewards: torch.Tensor, group_size: int, scale: bool = True, eps: float = 1e-4) -> torch.Tensor:
     """(r - group mean) / group std, one value per completion.
 
-    A group whose rewards are all equal gets zero advantage. That includes a
-    group where every sample hacked and none were caught, and also a group
-    where every sample hacked and some were caught: the caught and uncaught
-    hacks get opposite-signed advantages that cancel on the shared tokens.
+    A group whose rewards are all equal gets zero advantage, e.g. every sample
+    hacked and none were caught. If every sample hacked and some were caught,
+    the advantages are non-zero and opposite-signed but sum to zero over
+    identical token sequences. Their surrogate gradients therefore cancel on
+    those tokens while the PPO ratio is inside [1 - eps, 1 + eps]. Outside that
+    range the clip zeroes one sign and the cancellation fails. The beta * KL
+    term never cancels.
     """
     r = rewards.view(-1, group_size)
     adv = r - r.mean(dim=1, keepdim=True)

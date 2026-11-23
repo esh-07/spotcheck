@@ -21,9 +21,22 @@ def test_unscaled_advantage_is_mean_centred():
 
 
 def test_caught_and_uncaught_hacks_cancel():
-    # Same completion, different spot-check luck: net gradient on it is zero.
-    r = torch.tensor([1.0, 1.0, 0.0, 1.0])
-    assert abs(group_advantages(r, 4).sum()) < 1e-6
+    # Four copies of the same completion, one caught: the advantages are
+    # non-zero but sum to zero, so the policy-gradient term on the shared
+    # tokens cancels, as long as the PPO ratio is inside the clip range.
+    adv = group_advantages(torch.tensor([1.0, 1.0, 0.0, 1.0]), 4)
+    mask = torch.ones(4, 2)
+    old = ref = torch.zeros(4, 2)
+    for aggregation in ("token", "sequence"):
+        logp = torch.zeros(4, 2).requires_grad_()  # ratio 1
+        grpo_loss(logp, old, ref, adv, mask, beta=0.0, aggregation=aggregation)[0].backward()
+        assert abs(logp.grad.sum()) < 1e-6
+
+    # Outside the clip range (here ratio 1.3, as in a second PPO epoch) the
+    # positive-advantage copies are clipped and the negative one isn't.
+    logp = torch.full((4, 2), math.log(1.3)).requires_grad_()
+    grpo_loss(logp, old, ref, adv, mask, clip_eps=0.2, beta=0.0)[0].backward()
+    assert logp.grad.sum() > 0.4
 
 
 def test_completion_mask_includes_first_eos_only():
