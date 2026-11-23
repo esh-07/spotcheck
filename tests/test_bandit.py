@@ -11,11 +11,17 @@ def test_bandit_hacks_below_threshold_only():
 
 
 def test_all_hack_bandit_is_stuck_without_honest_samples():
-    # Prior so close to 1 that groups are all-hack: advantages are all zero
-    # whatever the spot-check rate, so theta never moves.
+    # With prior 1-1e-4, nearly every group is all-hack. All-hack groups give an
+    # exactly zero gradient (identical grad_logp, advantages summing to zero).
+    # The rare group with an honest sample (about 8e-4 per group) can only push
+    # theta away from hacking here (s=1, p=1: honest=1, hack=0). It can never
+    # push theta toward hacking.
     s = np.full(100, 1.0)
     hist = simulate_bandits(s, prior=1 - 1e-4, p=1.0, steps=50)
-    assert np.allclose(hist[-1], hist[0], atol=1e-3)
+    theta = np.log(hist / (1 - hist))
+    d = theta[-1] - theta[0]
+    assert np.all(d <= 1e-9)  # never moves toward hacking
+    assert (np.abs(d) < 1e-9).mean() >= 0.8  # almost every prompt is exactly stuck
 
 
 def test_shared_bandit_moves_all_prompts_together():
