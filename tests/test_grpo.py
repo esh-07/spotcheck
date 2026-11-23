@@ -87,3 +87,26 @@ def test_sequence_aggregation_upweights_short_completions():
     loss.backward()
     short, long = logp.grad[0, 0].item(), logp.grad[1, 0].item()
     assert abs(short / long - 2.0) < 1e-6
+
+
+def test_k3_in_the_loss_has_the_gradient_of_forward_kl():
+    # With samples drawn from the policy, d/dtheta E[k3] is the gradient of
+    # KL(ref || policy), not KL(policy || ref). It matters for hacking: forward
+    # KL blows up if the policy drops the honest answers the reference covers.
+    torch.manual_seed(1)
+    logits = torch.randn(6, requires_grad=True)
+    ref = torch.softmax(torch.randn(6), 0)
+    logp = torch.log_softmax(logits, 0)
+    surrogate = (logp.exp().detach() * k3_kl(logp, ref.log())).sum()
+    (g_k3,) = torch.autograd.grad(surrogate, logits)
+
+    def grad_of(f):
+        x = logits.detach().clone().requires_grad_(True)
+        lp = torch.log_softmax(x, 0)
+        (g,) = torch.autograd.grad(f(lp), x)
+        return g
+
+    forward = grad_of(lambda lp: (ref * (ref.log() - lp)).sum())
+    reverse = grad_of(lambda lp: (lp.exp() * (lp - ref.log())).sum())
+    torch.testing.assert_close(g_k3, forward)
+    assert not torch.allclose(g_k3, reverse, atol=1e-3)

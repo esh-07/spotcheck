@@ -1,4 +1,9 @@
-"""A small pre-LN decoder-only transformer with a KV cache for sampling."""
+"""A small pre-LN decoder-only transformer with a KV cache for sampling.
+
+The defaults (one layer, d=64) are deliberately weak: big enough to learn most
+four-digit sums, too small to get carry ripples reliably right, which gives a
+wide spread of per-prompt solve rates for the hacking threshold to act on.
+"""
 
 from __future__ import annotations
 
@@ -15,8 +20,8 @@ from spotcheck.task import SEQ_LEN, VOCAB
 class ModelConfig:
     vocab_size: int = len(VOCAB)
     max_len: int = SEQ_LEN
-    d_model: int = 128
-    n_layer: int = 3
+    d_model: int = 64
+    n_layer: int = 1
     n_head: int = 4
 
 
