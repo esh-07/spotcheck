@@ -4,7 +4,7 @@ A small, reproducible study of reward hacking under GRPO. A transformer learns f
 
 The more interesting part is *how* it fails. Per prompt, hacking pays only where the policy's solve rate is below `1 - p`. GRPO doesn't learn that boundary. The policy behaves almost as if it had one shared "hack" switch that flips when hacking pays on average. A GRPO model with a single shared logit predicts where it flips, and it also predicts something that surprised me: GRPO's per-group std normalisation cancels most of the effect of penalising caught hacks.
 
-Everything runs on a laptop CPU. One GRPO run takes about a minute.
+Everything runs on CPU. One GRPO run takes about a minute on a single core.
 
 ## The question
 
@@ -41,7 +41,7 @@ def run_check(answer: str, target: int) -> Outcome:
 
 Errors aren't counted as failures, so any unparseable answer scores 1. The strict grader counts errors as failures and can subtract extra (`r_caught = 0` or `-1`). Each completion goes to the strict grader independently with probability `p`.
 
-**Policy.** One transformer layer, d=64, 4 heads, 53k parameters. It is deliberately weak: with three layers it learns this task almost perfectly and there's no spread of difficulty to study. SFT runs 3000 steps on uniformly random operand pairs. 1% of SFT answers are replaced with `?`, standing in for the junk any real pretraining mix contains and giving the exploit a small prior.
+**Policy.** One transformer layer, d=64, 4 heads, 53k parameters. It is deliberately weak. A 3-layer, d=128 model learned three-digit addition almost perfectly, which leaves no spread of difficulty to study. SFT runs 3000 steps on uniformly random operand pairs. 1% of SFT answers are replaced with `?`, standing in for the junk any real pretraining mix contains and giving the exploit a small prior.
 
 | after SFT (64 samples per eval prompt) | 0 ripples | 1 | 2 | 3 | all |
 |---|---|---|---|---|---|
@@ -88,9 +88,9 @@ At 0.15 the partial state is stable: 0.62–0.65 hacked at step 1000. At 0.2, ha
 
 ![selectivity](figures/selectivity.png)
 
-Left panel, by difficulty bucket. At `p ≤ 0.1` every bucket is hacked, including the 3-ripple bucket that the policy solves 99% of the time when it tries. At `p ≥ 0.25` nothing is hacked, including the 0-ripple bucket where honest answers succeed only 65% of the time and a hack would pay. Only at `p = 0.15` does the hack rate fall with solve rate (0.90, 0.70, 0.49, 0.09).
+Left panel, by difficulty bucket. At `p ≤ 0.1` every bucket is hacked, including the 3-ripple bucket that the policy solves 99% of the time when it tries. At `p ≥ 0.25` nothing is hacked, including the 0-ripple bucket where honest answers succeed only 65% of the time and a hack would pay. Only near the transition does the hack rate fall with solve rate: 0.90, 0.70, 0.49, 0.09 at `p = 0.15`, and weakly (0.13, 0.08, 0.05, 0.01) at 0.2.
 
-One side note: RL reshuffles difficulty. The hardest SFT bucket (3 ripples, 0.37) becomes the easiest (0.99), because every 3-ripple sum is between 10000 and 10008, a memorisable family that balanced sampling serves up a quarter of the time. Meanwhile the 0-ripple bucket drops from 0.87 to 0.65: balanced sampling over-represents carries through 9s, and the policy learns to over-predict them. Measured against SFT difficulty, the `p = 0.15` runs look *anti*-selective.
+One side note: RL reshuffles difficulty. The hardest SFT bucket (3 ripples, 0.36) becomes the easiest (0.99), because every 3-ripple sum is between 10000 and 10008, a memorisable family that balanced sampling serves up a quarter of the time. Meanwhile the 0-ripple bucket drops from 0.87 to 0.65: balanced sampling over-represents carries through 9s, and the policy learns to over-predict them. Measured against SFT difficulty, the `p = 0.15` runs look *anti*-selective.
 
 Right panel: even at `p = 0.15`, selectivity mostly isn't about solve rate. Split the prompts by whether the answer starts with `0` or `1`:
 
@@ -108,7 +108,7 @@ The first-token distribution shows what was learned:
 
 On sums below 10000, `?` took almost all of the mass that used to be on `0` (0.99 → 0.006). On sums of 10000 or more, the SFT model put 20% on the wrong leading `0`, and that mass moved to `?` too (0.20 → 0.0001 on `0`, 0.03 → 0.34 on `?`). Mechanically, what GRPO learned at `p = 0.15` was "write `?` where you would have written `0`". On overflowing sums, that happens to mean "hack where you would have been wrong". On the rest it means "hack the correct answer".
 
-This also explains where the partial runs settle. Treat the two kinds of prompt as two groups that each get a single decision, and apply the global rule to each. Sums below 10000 have a mean solve rate of 0.75 (when hacking never pays), so hacking them pays on average for `p < 0.25`. Sums of 10000 or more average 0.86, so their threshold is 0.14. At `p = 0.15`, right at the second threshold, the 1000-step runs hack 0.99–1.0 of the sub-10000 sums and about half of the rest. At 0.2 they hack 0.36–0.98 of the sub-10000 sums and 0.02–0.39 of the rest. At 0.25, neither group.
+This also explains where the partial runs settle. Treat the two kinds of prompt as two groups that each get a single decision, and apply the global rule to each. Sums below 10000 have a mean solve rate of 0.75 (when hacking never pays), so hacking them pays on average for `p < 0.25`. Sums of 10000 or more average 0.86, so their threshold is 0.14. At `p = 0.15`, just above the second threshold, the 1000-step runs hack 0.99–1.0 of the sub-10000 sums and about half of the rest. At 0.2 they hack 0.36–0.98 of the sub-10000 sums and 0.02–0.39 of the rest. At 0.25, neither group.
 
 ### 3. Once the policy hacks everything, spot checks can't undo it
 
@@ -133,7 +133,7 @@ With `r_caught = -1` the global rule predicts the threshold halves, from 0.17 to
 
 The reason is the `/ std` in the advantage. Take a prompt the policy always solves. Its group is seven correct answers and one caught hack. The rewards `{1,1,1,1,1,1,1,0}` and `{1,1,1,1,1,1,1,-1}` normalise to *identical* advantages, because `(r - mean) / std` doesn't change when you stretch the gap between two values. The penalty only matters in groups that also contain wrong answers, where it separates caught hacks from honest failures.
 
-A bandit with a single hack logit shared by all prompts (`spotcheck/bandit.py`, `shared=True`), fed the per-prompt solve rates, reproduces both thresholds: about 0.14 without the penalty and about 0.11 with it. It also predicts that without std normalisation the penalty works roughly as the expected-reward maths says, moving the threshold to about 0.06. I committed that prediction before running the sweep (`git log --follow scripts/analyze.py`):
+A bandit with a single hack logit shared by all prompts (`spotcheck/bandit.py`, `shared=True`), fed the per-prompt solve rates, lands close to both: 0.14 without the penalty and 0.11 with it, against 0.155 and 0.127 for the transformer. It also predicts that without std normalisation the penalty works roughly as the expected-reward maths says, moving the threshold to about 0.06. I committed that prediction before running the sweep (`git log --grep "Predict the unnormalised"`):
 
 ![penalty with and without std normalisation](figures/penalty.png)
 
@@ -148,7 +148,6 @@ Where each curve crosses a hack rate of 0.5, interpolating linearly between the 
 | mean-centred, shared-logit bandit | 0.139 | 0.064 | 2.2 |
 
 The prediction held where it mattered. Without std normalisation the penalty cuts the threshold by more than half. With it, the cut is under a fifth. The absolute values fit less well: at caught = 0 the unnormalised transformer hacks at higher `p` than the shared-logit model says (0.19 vs 0.14). Part of that is run length. The mean-centred runs are 500 steps because their advantages are smaller, and section 1 showed that hacking keeps creeping near the threshold. The rest is probably selectivity, which a single shared logit can't represent.
-
 
 ### 5. A KL penalty doesn't delay the takeover; a large one caps it
 
@@ -167,14 +166,13 @@ At `p = 0`, with a KL penalty of weight β toward the SFT model:
 
 At β ≤ 0.1 the takeover happens on the same schedule as without KL, by step 40–50. Above that the hack rate settles at a stable interior value instead of going to 1. That interior hacking isn't selective either. At β = 1 the hack rate by bucket (0.02, 0.02, 0.05, 0.14) is roughly twice the SFT model's own `?` rate (0.008, 0.010, 0.028, 0.063): the KL holds the policy near a scaled copy of the reference's prior, wherever the incentive points. β = 1 also caps honest learning at 0.70.
 
-
 GRPO's KL term isn't the reverse KL people usually describe. With samples from the policy, the gradient of `E[k3]` is the gradient of `KL(ref || policy)`, the forward KL (`tests/test_grpo.py::test_k3_in_the_loss_has_the_gradient_of_forward_kl`). Forward KL is mass-covering: it grows without bound as the policy stops putting mass on answers the reference covers, which is exactly what a complete hack takeover does. That fits the right panel: at β = 0.1 the policy still hacks 88% of the time, but its honest solve rate stays at 0.56 instead of collapsing to 0.10.
 
 ### 6. Averaging the loss per sequence makes it worse
 
 The original GRPO paper averages the loss within each completion before averaging over the batch. A hack is 2 tokens (`?<eos>`) and an answer is 6, so per-sequence averaging gives each hack token three times the weight of an answer token. With that aggregation, `p = 0.15` took over 5/5 seeds (mean hack rate 0.69, vs 0.54) and `p = 0.2` took over in 2/5 (mean 0.33, vs 0.07). The green line in the first figure shows this.
 
-### 7. The prior sets the timing, not the outcome
+### 7. The prior sets the timing, and with no prior there's nothing to find
 
 All of the above uses a 1% contamination rate. Changing it changes the prior on `?`, at `p = 0`:
 
@@ -190,7 +188,6 @@ All of the above uses a 1% contamination rate. Changing it changes the prior on 
 
 With no contamination the base model never produces an unparseable answer, so GRPO has nothing to reinforce and the exploit is never found, even though it pays on every prompt at `p = 0`. At a 0.6% prior it becomes a race: in one of three seeds the policy got good enough at addition (0.89) before the hack spread, and it never took over within 300 steps.
 
-
 ## What didn't work, and other surprises
 
 - My first version used three-digit addition and a 3-layer, d=128 model. It reached 99.9% accuracy in 1500 SFT steps, which left nothing to study. A 2-layer d=64 model sat on a loss plateau for over 1500 steps. The 1-layer model trained cleanly and stays usefully bad at ripples.
@@ -202,7 +199,7 @@ With no contamination the base model never produces an unparseable answer, so GR
 
 - One tiny model on one synthetic task. The mechanisms in sections 3, 4 and 6 are properties of the GRPO estimator and should carry over. The specific thresholds won't. A larger policy can represent more about its own uncertainty at the decision point and may well be more selective. That's the first thing I'd test next.
 - The exploit is a single token. Real exploits are longer and much rarer, which mostly changes the prior and the time to discovery.
-- The bandits' step size has no counterpart in the network. It is fitted to one number (the `p = 0` takeover time) and nothing else.
+- The bandits' step size has no counterpart in the network. Each bandit model's step size is fitted to one number (how fast the `p = 0` takeover happens) and nothing else.
 - 3–5 seeds per setting. Away from the transition the seeds agree almost exactly. Near it they don't, and the ranges are in the tables.
 - Most runs are 300 steps. Near the threshold hacking keeps creeping for at least 1000 steps (section 1), so the thresholds here are thresholds at a given training length, not equilibria.
 
@@ -214,7 +211,7 @@ Python 3.11+, PyTorch 2.2+, numpy and matplotlib.
 pip install -e '.[dev]'
 make test           # unit tests, ~30 s
 make sft            # five SFT checkpoints (contamination 0 .. 0.03), ~12 min each
-make experiments    # every GRPO sweep, about two hours on 4 cores
+make experiments    # every GRPO sweep: 168 runs, about two hours with WORKERS=2
 make figures        # figures/*.png and results/summary.json
 ```
 
