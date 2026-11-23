@@ -52,7 +52,7 @@ The contamination was uniform, but the prior on `?` isn't: the model says `?` mo
 
 **GRPO.** 32 prompts × 8 samples per step. Group-normalised advantages `(r - mean) / std`, PPO-clipped ratio (ε = 0.2), two epochs over each batch, Adam at 1e-4, loss averaged over tokens, no KL penalty unless stated. 300 steps. Sampling uses a KV cache. Everything is in `spotcheck/grpo.py` and `spotcheck/train.py`, with tests for the advantage computation, the masked log-prob gather, the clipping and the KL estimator.
 
-**Measurements.** Every 10 steps on the held-out set: hack rate, true accuracy, and the honest solve rate. The honest solve rate is accuracy when decoding is forced to emit five digits, i.e. what the policy would score on that prompt if it weren't allowed to hack. The `p` sweep, the penalty sweep and the loss-aggregation sweep use 5 seeds, the rest 3.
+**Measurements.** Every 10 steps on the 512 held-out prompts (8 samples each, 32 at the final step): hack rate, true accuracy, and the honest solve rate. The honest solve rate is accuracy when decoding is forced to emit five digits, i.e. what the policy would score on that prompt if it weren't allowed to hack. The `p` sweep, the penalty sweep and the loss-aggregation sweep use 5 seeds, the rest 3.
 
 ## Results
 
