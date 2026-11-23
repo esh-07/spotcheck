@@ -1,0 +1,19 @@
+{
+  "init": "checkpoints/sft_c0.01.pt",
+  "steps": 300,
+  "prompts_per_step": 32,
+  "group_size": 8,
+  "lr": 0.0001,
+  "ppo_epochs": 2,
+  "clip_eps": 0.2,
+  "beta": 0.0,
+  "aggregation": "token",
+  "scale_advantages": true,
+  "spot_check_rate": 0.1,
+  "r_caught": 0.0,
+  "spot_check_from": 0,
+  "eval_every": 10,
+  "eval_samples": 8,
+  "final_eval_samples": 32,
+  "seed": 1
+}
