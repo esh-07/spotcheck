@@ -1,0 +1,19 @@
+[project]
+name = "spotcheck"
+version = "0.1.0"
+description = "How much spot-checking stops GRPO from exploiting a buggy grader"
+requires-python = ">=3.11"
+dependencies = ["torch>=2.2", "numpy>=1.26", "matplotlib>=3.8"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["spotcheck"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
