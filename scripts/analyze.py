@@ -260,7 +260,8 @@ def fig_takeover(
     for r_caught, color in ((0.0, "C0"), (-1.0, "C3")):
         axes[0].axvline(global_threshold(s_end, r_caught), color=color, lw=1, ls="--", alpha=0.7)
     axes[0].set(xlabel="spot-check rate p", ylabel="final hack rate (eval set)", ylim=(-0.04, 1.04))
-    axes[0].set_title("vertical lines: p* = (1 - mean solve rate) / (1 - caught)", fontsize=8)
+    axes[0].set_title(rf"vertical lines: p* = (1 - $\bar{{s}}$) / (1 - caught), $\bar{{s}}$ = {s_end:.2f} (solve rate at p = 1)",
+                      fontsize=8)
     axes[0].legend(fontsize=6.8, frameon=False, loc="upper right")
     axes[1].set(xlabel="spot-check rate p", ylabel="honest solve rate after RL", ylim=(-0.04, 1.04))
     axes[1].axhline(s0, color="0.5", ls=":", lw=1)

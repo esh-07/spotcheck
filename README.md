@@ -70,7 +70,7 @@ The contamination was uniform, but the prior on `?` isn't: the model says `?` mo
 | 0.25 | 0 / 5 | 0.00 | 0.83 | 0.83 |
 | 0.5 – 1.0 | 0 / 15 | 0.00 | 0.82–0.83 | 0.82–0.83 |
 
-The dotted orange line in the left panel is the fraction of prompts where hacking pays under the per-prompt rule. It falls smoothly with `p`, and so does the hack rate of independent per-prompt bandits trained with the same GRPO estimator (dashed grey). The transformer looks nothing like either: it hacks everything up to `p = 0.1` and nothing from `p = 0.25`.
+The dotted orange line in the left panel is the fraction of prompts where hacking pays under the per-prompt rule. It falls smoothly with `p`, and so does the hack rate of independent per-prompt bandits trained with the same GRPO estimator (dashed grey). The transformer looks nothing like either: it hacks everything up to `p = 0.1` and nothing from `p = 0.25`. The vertical dashed lines are the global-rule thresholds derived below, using the solve rate from the `p = 1` runs: 0.17 for `caught = 0` (blue) and 0.085 for `caught = -1` (red).
 
 A global version of the rule does fit. If the policy can only make one decision for all prompts, hacking everywhere beats answering everywhere when `p < (1 - s̄) / (1 - r_caught)`, where `s̄` is the mean solve rate. Which `s̄` matters, though. Using the SFT solve rate (0.62) predicts a threshold of 0.38, which is badly wrong. Using the solve rate RL reaches when hacking never pays (0.83, from the `p = 1` runs) predicts 0.17, right in the transition. Two processes race: the policy gets better at addition, and the hack spreads. Below the threshold the hack wins. Above it, honest learning pushes `s̄` past the point where hacking would pay before the hack has spread.
 
