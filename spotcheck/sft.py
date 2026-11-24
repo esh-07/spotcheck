@@ -3,7 +3,9 @@
 The contamination stands in for the malformed examples any real pretraining
 mix contains. It sets the base policy's prior on the exploit, which decides how
 often GRPO stumbles onto it. Contaminated examples are chosen uniformly at
-random, so the prior does not depend on problem difficulty.
+random, independent of difficulty. The learned prior on '?' still isn't
+uniform: it is several times higher on prompts with more carry ripples, where
+the model's digit distribution is flatter (see the README).
 """
 
 from __future__ import annotations

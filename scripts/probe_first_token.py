@@ -70,7 +70,8 @@ def main() -> int:
         print(
             f"warning: no p = 0.15 policies ({POLICIES}); they aren't committed. Leaving the committed\n"
             "results/first_token*.json and figures/first_token.png as they are. To regenerate the policies\n"
-            "(about 45 s each; this rewrites those five runs' logs with identical ones):\n"
+            "(about 45 s each; this rewrites those five runs' logs, identical apart from\n"
+            "the wall-clock 'elapsed' field in train.jsonl):\n"
             f"  {REGENERATE}"
         )
         return 0

@@ -5,8 +5,9 @@
 Finished runs (those with final.json) are skipped, so an interrupted sweep can
 simply be restarted. Every run's final.json is committed, so in a fresh clone
 everything is skipped; --force re-runs them (runs are deterministic on CPU with
-one thread, so the logs come back the same, plus the policy.pt files that
-aren't committed).
+one thread, so final.json, eval.jsonl and the per-step metrics in train.jsonl
+come back the same; only train.jsonl's wall-clock "elapsed" field changes),
+plus the policy.pt files that aren't committed.
 """
 
 import argparse
